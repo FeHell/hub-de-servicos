@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261126-carteira-cartoes-tokenizados" author="hub">
+        <createTable tableName="carteira_cartao_pagarme">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_usuario" type="UUID"><constraints nullable="false" references="usuario(id)" foreignKeyName="fk_carteira_cartao_usuario"/></column>
+            <column name="id_aplicacao" type="UUID"><constraints nullable="false" references="aplicacao(id)" foreignKeyName="fk_carteira_cartao_aplicacao"/></column>
+            <column name="ambiente" type="VARCHAR(8)"><constraints nullable="false"/></column>
+            <column name="id_customer_pagarme" type="VARCHAR(80)"><constraints nullable="false"/></column>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="carteira_cartao_pagarme" columnNames="id_usuario,id_aplicacao,ambiente" constraintName="uk_carteira_cartao_usuario_app_ambiente"/>
+        <createTable tableName="cartao_pagarme">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_carteira" type="UUID"><constraints nullable="false" references="carteira_cartao_pagarme(id)" foreignKeyName="fk_cartao_pagarme_carteira"/></column>
+            <column name="id_cartao_pagarme" type="VARCHAR(80)"><constraints nullable="false"/></column>
+            <column name="bandeira" type="VARCHAR(40)" defaultValue="Cartão"><constraints nullable="false"/></column>
+            <column name="ultimos_quatro" type="VARCHAR(4)"><constraints nullable="false"/></column>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="cartao_pagarme" columnNames="id_carteira,id_cartao_pagarme" constraintName="uk_cartao_pagarme_provedor"/>
+    </changeSet>
+</databaseChangeLog>

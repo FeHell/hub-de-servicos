@@ -4,6 +4,8 @@ export class ErroApi extends Error {
   constructor(
     mensagem: string,
     readonly status: number,
+    readonly codigo?: string,
+    readonly aprovado?: boolean,
   ) {
     super(mensagem)
     this.name = 'ErroApi'
@@ -15,11 +17,18 @@ export interface OpcoesRequisicao {
   corpo?: unknown
   token?: string
   sessaoNavegador?: boolean
+  headers?: Record<string, string>
 }
 
 export async function requisitar<T>(
   caminho: string,
-  { metodo = 'GET', corpo, token, sessaoNavegador = false }: OpcoesRequisicao = {},
+  {
+    metodo = 'GET',
+    corpo,
+    token,
+    sessaoNavegador = false,
+    headers: headersAdicionais,
+  }: OpcoesRequisicao = {},
 ): Promise<T> {
   let resposta: Response
   try {
@@ -30,6 +39,7 @@ export async function requisitar<T>(
         ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(sessaoNavegador ? { 'X-Sessao-Navegador': '1' } : {}),
+        ...headersAdicionais,
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
       credentials: sessaoNavegador ? 'same-origin' : 'omit',
@@ -42,6 +52,20 @@ export async function requisitar<T>(
 
   if (!resposta.ok) {
     const detalhe: unknown = await resposta.json().catch(() => null)
+    const codigo =
+      detalhe !== null &&
+      typeof detalhe === 'object' &&
+      'codigo' in detalhe &&
+      typeof detalhe.codigo === 'string'
+        ? detalhe.codigo
+        : undefined
+    const aprovado =
+      detalhe !== null &&
+      typeof detalhe === 'object' &&
+      'aprovado' in detalhe &&
+      typeof detalhe.aprovado === 'boolean'
+        ? detalhe.aprovado
+        : undefined
     const mensagem =
       detalhe !== null &&
       typeof detalhe === 'object' &&
@@ -49,7 +73,7 @@ export async function requisitar<T>(
       typeof detalhe.detail === 'string'
         ? detalhe.detail
         : 'Não foi possível concluir a solicitação.'
-    throw new ErroApi(mensagem, resposta.status)
+    throw new ErroApi(mensagem, resposta.status, codigo, aprovado)
   }
 
   if (resposta.status === 204) return undefined as T

@@ -1477,6 +1477,33 @@ class AdministracaoPostgresTest {
     }
 
     @Test
+    void listaPerfisDeNegocioEscolhidosPorUsuarioRecemCriadoNoAplicativo() throws Exception {
+        String email = UUID.randomUUID() + "@example.test";
+        var credenciais = Map.of("email", email, "senha", SENHA);
+        var respostaCadastro = chamar(HttpMethod.POST, "/api/v1/app/autenticacao/cadastro", null, credenciais)
+                .andExpect(status().isCreated()).andReturn();
+        var respostaLogin = chamar(HttpMethod.POST, "/api/v1/app/autenticacao/login", null, credenciais)
+                .andExpect(status().isOk()).andReturn();
+        UUID idUsuario = UUID.fromString(
+                json.readTree(respostaCadastro.getResponse().getContentAsByteArray()).path("id").asText());
+        String tokenAplicativo = json.readTree(respostaLogin.getResponse().getContentAsByteArray())
+                .path("tokenAcesso").asText();
+        usuarios.add(idUsuario);
+
+        for (String papel : List.of("EMPRESA", "TRABALHADOR")) {
+            chamar(HttpMethod.PUT, "/api/v1/app/perfil/papeis/" + papel, tokenAplicativo,
+                    Map.of("selecionado", true)).andExpect(status().isOk());
+        }
+
+        var respostaPesquisa = chamar(HttpMethod.GET, ADMIN + "/usuarios?email=" + email, tokenPlataforma, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.itens[0].permissoes.length()").value(2)).andReturn();
+        var permissoesEfetivas = json.readTree(respostaPesquisa.getResponse().getContentAsByteArray())
+                .path("itens").get(0).path("permissoes").findValuesAsText("codigo");
+        assertThat(permissoesEfetivas).containsExactlyInAnyOrder("PLATAFORMA_EMPRESA", "PLATAFORMA_TRABALHADOR");
+    }
+
+    @Test
     void disponibilizaNovaPermissaoNoCatalogoSemAlterarFormulario() throws Exception {
         String codigo = "PLATAFORMA_TESTE_"
                 + UUID.randomUUID().toString().replace("-", "").toUpperCase(java.util.Locale.ROOT);

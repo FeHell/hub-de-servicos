@@ -164,7 +164,7 @@ class MainActivity : Activity() {
             }
             Tela.CARTAO_CREDITO -> {
                 conteudo.adicionar(marca())
-                conteudo.adicionar(CartaoCreditoView(this, voltar = model::fecharCartaoCredito), 22)
+                conteudo.adicionar(CartaoCreditoView(this, estado, model::adicionarCartao, model::fecharCartaoCredito), 22)
             }
             Tela.PERFIL, Tela.CONFIRMACAO -> {
                 conteudo.adicionar(marca())

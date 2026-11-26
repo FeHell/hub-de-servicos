@@ -30,7 +30,6 @@ import br.com.hubdeservicos.android.auth.camposEndereco
 import br.com.hubdeservicos.android.rede.ResultadoCep
 import br.com.hubdeservicos.android.rede.cepParaConsulta
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal class CredenciamentoView(
@@ -93,7 +92,6 @@ internal class CredenciamentoView(
         Campo("digitoConta", R.string.cred_digito_conta, limite = 2)
     ))
     private val habilitado = !estado.carregando
-    private val dataBrasileira = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.forLanguageTag("pt-BR"))
     private val entradas = mutableMapOf<String, EditText>()
     private var coletarEdicao: () -> Unit = {}
     private var nomeCidade = ""
@@ -210,7 +208,7 @@ internal class CredenciamentoView(
                     if (model.prepararEnvioRecebedor(reenvio = false)) confirmarEnvio(recebedor.ambiente, reenvio = false)
                 }, 8)
             }
-        } else {
+        } else if (estado.recebedor?.aprovado != true) {
             adicionar(context.botaoCadastro(R.string.cred_seguinte, habilitado) {
                 val atuais = coletar()
                 val documento = secao.campos.firstOrNull { it.formato in setOf(Formato.CPF, Formato.CNPJ) }
@@ -384,7 +382,7 @@ internal class CredenciamentoView(
             texto.keyListener = TextKeyListener.getInstance()
             texto.setRawInputType(InputType.TYPE_CLASS_NUMBER)
         }
-        val lerData = if (campo.formato == Formato.DATA) data(texto, valor) else null
+        val lerData = if (campo.formato == Formato.DATA) data(texto, valor, campo.rotulo) else null
         when (campo.formato) {
             Formato.TELEFONE -> texto.aplicarMascaraTelefone(valor)
             Formato.VALOR -> texto.aplicarMascaraMoeda(valor.toBigDecimalOrNull())
@@ -578,21 +576,50 @@ internal class CredenciamentoView(
         super.onDetachedFromWindow()
     }
 
-    private fun data(campo: EditText, valor: String): () -> String {
-        var escolhida = valor.takeIf(String::isNotBlank)?.let(LocalDate::parse)
-        campo.keyListener = null
+    private fun data(campo: EditText, valor: String, rotulo: Int): () -> String {
         campo.hint = "DD/MM/AAAA"
-        campo.setText(escolhida?.format(dataBrasileira).orEmpty())
-        campo.setOnClickListener {
-            val inicial = escolhida ?: LocalDate.now()
-            DatePickerDialog(context, { _, ano, mes, dia ->
-                escolhida = LocalDate.of(ano, mes + 1, dia)
-                campo.setText(escolhida?.format(dataBrasileira))
-            }, inicial.year, inicial.monthValue - 1, inicial.dayOfMonth).apply {
-                datePicker.maxDate = System.currentTimeMillis()
-            }.show()
+        campo.setText(dataIsoParaBrasileira(valor).orEmpty())
+        campo.inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
+        campo.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_calendario, 0)
+        campo.compoundDrawablePadding = context.dp(8)
+        campo.contentDescription = context.getString(rotulo)
+        campo.setOnTouchListener { _, evento ->
+            if (evento.action == android.view.MotionEvent.ACTION_UP &&
+                evento.x >= campo.width - campo.paddingRight - context.dp(40)) {
+                abrirCalendario(campo)
+                true
+            } else false
         }
-        return { escolhida?.toString().orEmpty() }
+        campo.setOnFocusChangeListener { _, focado ->
+            if (focado) campo.setSelection(campo.text.length)
+        }
+        campo.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable) {
+                val texto = s.toString()
+                dataDigitadaParaIso(texto)
+            }
+        })
+        campo.setOnClickListener {
+            if (!campo.hasFocus()) campo.requestFocus()
+        }
+        return {
+            val texto = campo.text.toString()
+            val dataIso = dataDigitadaParaIso(texto)
+            campo.error = if (texto.isNotBlank() && dataIso == null) context.getString(R.string.cred_campo_invalido) else null
+            dataIso.orEmpty()
+        }
+    }
+
+    private fun abrirCalendario(campo: EditText) {
+        val atual = dataDigitadaParaIso(campo.text.toString())?.let(LocalDate::parse) ?: LocalDate.now()
+        DatePickerDialog(context, { _, ano, mes, dia ->
+            val data = LocalDate.of(ano, mes + 1, dia)
+            campo.setText(dataIsoParaBrasileira(data.toString()))
+        }, atual.year, atual.monthValue - 1, atual.dayOfMonth).apply {
+            datePicker.maxDate = System.currentTimeMillis()
+        }.show()
     }
 
     private fun mascararDocumento(campo: EditText, formato: Formato) {

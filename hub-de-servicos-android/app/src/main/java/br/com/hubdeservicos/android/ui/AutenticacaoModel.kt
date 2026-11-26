@@ -5,6 +5,9 @@ import android.os.Looper
 import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.CadastroUsuario
 import br.com.hubdeservicos.android.auth.CredenciamentoApi
+import br.com.hubdeservicos.android.auth.CartaoSeguro
+import br.com.hubdeservicos.android.auth.ConfiguracaoTokenizacao
+import br.com.hubdeservicos.android.auth.tokenizarCartaoPagarme
 import br.com.hubdeservicos.android.auth.ModalidadeCredenciamento
 import br.com.hubdeservicos.android.auth.ProvedorCredenciamento
 import br.com.hubdeservicos.android.auth.RascunhoCredenciamento
@@ -47,7 +50,9 @@ data class Estado(
     val novoCredenciamento: Boolean = true,
     val etapaCredenciamento: Int = 0,
     val camposInvalidos: List<String> = emptyList(),
-    val confirmarAlteracaoAprovada: Boolean? = null
+    val confirmarAlteracaoAprovada: Boolean? = null,
+    val cartoes: List<CartaoSeguro> = emptyList(),
+    val configuracaoCartoes: ConfiguracaoTokenizacao? = null
 ) {
     internal fun reiniciarCredenciamento(): Estado = copy(
         credenciamento = RascunhoCredenciamento(), recebedor = null, novoCredenciamento = true,
@@ -186,7 +191,24 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     fun abrirCartaoCredito() {
         if (estado.carregando || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
-        executar(cadastral = true) { estadoComPerfil(Tela.CARTAO_CREDITO, consultarPerfil()) }
+        executar(cadastral = true) {
+            val perfil = consultarPerfil()
+            if (!perfil.papeis.contains(PapelUsuario.EMPRESA)) return@executar estado.copy(tela = Tela.HOME, perfil = perfil)
+            val dadosTokenizacao = sessao.autenticado { apiCredenciamento.configuracaoCartoes(it) }
+            val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
+            estadoComPerfil(Tela.CARTAO_CREDITO, perfil).copy(configuracaoCartoes = dadosTokenizacao, cartoes = cartoes)
+        }
+    }
+
+    fun adicionarCartao(numero: String, titular: String, validade: String, cvv: String) {
+        if (estado.carregando || estado.tela != Tela.CARTAO_CREDITO || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
+        val publicKey = estado.configuracaoCartoes?.publicKey ?: return
+        executar(cadastral = true) {
+            val token = tokenizarCartaoPagarme(publicKey, numero, titular, validade, cvv)
+            val cartoes = sessao.autenticado { apiCredenciamento.adicionarCartao(it, token) }
+            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false,
+                mensagem = R.string.cartao_sucesso, erro = null)
+        }
     }
 
     fun fecharCartaoCredito() {

@@ -83,7 +83,7 @@ internal class SituacaoCredenciamentoView(
         if (recebedor.podeReenviar && !recebedor.emProcessamento) {
             adicionar(context.botaoCadastro(R.string.cred_reenviar_recebedor, habilitado, acao = reenviar), 12)
         }
-        if (recebedor.podeConsultar) {
+        if (recebedor.podeConsultar && !recebedor.aprovado) {
             adicionar(context.botaoCadastro(R.string.cred_consultar_envio, habilitado, false, consultar), 8)
         }
     }

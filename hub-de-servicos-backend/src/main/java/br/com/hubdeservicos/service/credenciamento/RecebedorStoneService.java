@@ -28,6 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -88,26 +89,46 @@ public class RecebedorStoneService {
 
     public RecebedorBean enviar(IdentidadeJwtVO identidade, ProvedorCredenciamento provedor, EnviarRecebedorBean pedido,
             Long versaoEsperada, UUID idEsperado) {
-        return submeter(identidade, provedor, pedido.getAmbiente(), versaoEsperada, pedido.getDados(), null,
-                idEsperado);
+        UUID titular = credenciamentos.autorizarTrabalhador(identidade, false);
+        return submeter(identidade, titular, false, provedor, pedido.getAmbiente(), versaoEsperada,
+                pedido.getDados(), null, idEsperado);
     }
 
     public RecebedorBean reenviar(IdentidadeJwtVO identidade, ProvedorCredenciamento provedor,
             ReenviarRecebedorBean pedido) {
-        return submeter(identidade, provedor, pedido.getAmbiente(), pedido.getVersao(), null, pedido.getTentativa(),
-                null);
+        UUID titular = credenciamentos.autorizarTrabalhador(identidade, false);
+        return submeter(identidade, titular, false, provedor, pedido.getAmbiente(), pedido.getVersao(), null,
+                pedido.getTentativa(), null);
     }
 
-    private RecebedorBean submeter(IdentidadeJwtVO identidade, ProvedorCredenciamento provedor, Ambiente ambiente,
-            Long versaoEsperada, DadosBean dadosIniciais, UUID tentativaEsperada, UUID idEsperado) {
-        credenciamentos.autorizarTrabalhador(identidade, false);
+    @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
+    public RecebedorBean enviarAdministrativo(IdentidadeJwtVO operador, UUID id, Ambiente ambiente,
+            Long versaoEsperada, UUID tentativaEsperada) {
+        if (versaoEsperada == null) {
+            throw CredenciamentoService.conflitoVersao();
+        }
+
+        UUID titular = credenciamentos.titularElegivelParaEnvioAdministrativo(id);
+        return submeter(operador, titular, true, ProvedorCredenciamento.STONE, ambiente, versaoEsperada, null,
+                tentativaEsperada, id);
+    }
+
+    private RecebedorBean submeter(IdentidadeJwtVO identidade, UUID titular, boolean administrativo,
+            ProvedorCredenciamento provedor, Ambiente ambiente, Long versaoEsperada, DadosBean dadosIniciais,
+            UUID tentativaEsperada, UUID idEsperado) {
+        if (!administrativo) {
+            UUID usuarioAutenticado = credenciamentos.autorizarTrabalhador(identidade, false);
+            if (!usuarioAutenticado.equals(titular)) {
+                throw CredenciamentoService.conflitoVersao();
+            }
+        }
         var conta = autenticacao.selecionarConta();
         confirmarAmbiente(ambiente, conta.getAmbiente());
         String contaDigest = contaDigest(conta);
         OperacaoEnvioBean operacao;
         try {
-            operacao = transacao.execute(ignorado -> iniciar(identidade, provedor, dadosIniciais, ambiente, contaDigest,
-                    versaoEsperada, tentativaEsperada, idEsperado));
+            operacao = transacao.execute(ignorado -> iniciar(identidade, titular, administrativo, provedor,
+                    dadosIniciais, ambiente, contaDigest, versaoEsperada, tentativaEsperada, idEsperado));
         } catch (DataIntegrityViolationException erro) {
             if (erro.getCause() instanceof ConstraintViolationException violacao
                     && "23505".equals(violacao.getSQLState()) && violacao.getConstraintName() != null
@@ -162,10 +183,11 @@ public class RecebedorStoneService {
         return finalizar(chave, referencia, resultado, false);
     }
 
-    private OperacaoEnvioBean iniciar(IdentidadeJwtVO identidade, ProvedorCredenciamento provedor,
-            DadosBean dadosIniciais, Ambiente ambiente, String contaDigest, Long versaoEsperada, UUID tentativaEsperada,
-            UUID idEsperado) {
-        UUID usuario = credenciamentos.autorizarTrabalhador(identidade, true);
+    private OperacaoEnvioBean iniciar(IdentidadeJwtVO identidade, UUID titular, boolean administrativo,
+            ProvedorCredenciamento provedor, DadosBean dadosIniciais, Ambiente ambiente, String contaDigest,
+            Long versaoEsperada, UUID tentativaEsperada, UUID idEsperado) {
+        UUID usuario = administrativo ? credenciamentos.conferirTitularTrabalhador(titular, true)
+                : credenciamentos.autorizarTrabalhador(identidade, true);
         confirmarAmbiente(ambiente, ambientes.atual());
         var atual = rascunhos.findBySolicitanteAndProvedor(usuario, provedor);
         if (atual.isPresent()) {
@@ -220,6 +242,14 @@ public class RecebedorStoneService {
                 operacaoEnvioPreparado3.setEstado(credenciamentos.respostaRecebedor(registro, cadastro, dados));
                 return operacaoEnvioPreparado3;
             }
+        } else if (administrativo) {
+            var cadastro = atual.orElseThrow(CredenciamentoService::ausente);
+            dados = credenciamentos.ler(cadastro);
+            if (dados.getModalidade() != Modalidade.INDIVIDUAL) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Selecione Pessoa física para enviar os dados à Pagar.me.");
+            }
+            tipo = Operacao.CRIACAO;
         } else {
             dados = atual.filter(cadastro -> credenciamentos.iguais(cadastro, dadosIniciais)).map(credenciamentos::ler)
                     .orElse(dadosIniciais);
@@ -247,6 +277,9 @@ public class RecebedorStoneService {
         registro = recebedores.saveAndFlush(registro);
         var tentativaRecebedorEntityPreparado = new TentativaRecebedorEntity(registro, cadastro, tipo);
         tentativas.save(tentativaRecebedorEntityPreparado);
+        if (administrativo) {
+            credenciamentos.registrarSubmissaoAdministrativa(identidade, cadastro.getId(), registro.tentativa());
+        }
         OperacaoEnvioBean operacaoEnvioPreparado4 = new OperacaoEnvioBean();
         operacaoEnvioPreparado4.setRegistro(registro);
         operacaoEnvioPreparado4.setPayload(payload);

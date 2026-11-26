@@ -24,6 +24,7 @@ type GrupoMenu = {
 
 const administrar = 'PLATAFORMA_ADMINISTRAR'
 const cadastroUsuario = () => import('@/modules/usuarios/pages/UsuarioEdicao.vue')
+const credenciamentoEdicao = () => import('@/modules/credenciamento/pages/CredenciamentoEdicao.vue')
 
 export const atalhosMenu: TelaMenu[] = [
   {
@@ -66,6 +67,22 @@ export const gruposMenu: GrupoMenu[] = [
             caminho: 'cadastros/usuarios/:id/editar',
             titulo: 'Editar usuário',
             componente: cadastroUsuario,
+          },
+        ],
+        permissao: administrar,
+      },
+      {
+        nome: 'credenciamentos',
+        caminho: 'cadastros/credenciamentos',
+        titulo: 'Credenciamento',
+        icone: 'cadastros',
+        componente: () => import('@/modules/credenciamento/pages/CredenciamentosPesquisa.vue'),
+        internas: [
+          {
+            nome: 'credenciamentos-editar',
+            caminho: 'cadastros/credenciamentos/:id/editar',
+            titulo: 'Editar credenciamento',
+            componente: credenciamentoEdicao,
           },
         ],
         permissao: administrar,

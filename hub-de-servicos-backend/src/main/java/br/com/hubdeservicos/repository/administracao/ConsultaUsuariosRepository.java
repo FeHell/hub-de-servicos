@@ -30,6 +30,17 @@ public interface ConsultaUsuariosRepository extends Repository<UsuarioEntity, UU
               and permissao.status = br.com.hubdeservicos.common.StatusCadastro.ATIVO
             """;
 
+    String PERMISSOES_PLATAFORMA_ATIVAS = """
+            from UsuarioPermissaoPlataformaEntity concessao
+            join PermissaoEntity permissao on permissao.id = concessao.id.idPermissao
+            join UsuarioEntity usuario on usuario.id = concessao.id.idUsuario
+            join AplicacaoEntity aplicacao on aplicacao.id = :administracao
+            where permissao.nomePlataforma is not null
+              and usuario.status = br.com.hubdeservicos.entity.usuario.StatusUsuario.ATIVO
+              and aplicacao.status = br.com.hubdeservicos.common.StatusCadastro.ATIVO
+              and permissao.status = br.com.hubdeservicos.common.StatusCadastro.ATIVO
+            """;
+
     String TIPO_ACESSO = "case when exists (select 1 " + VINCULOS_PLATAFORMA_ATIVOS + """
             and usuario.id = u.id and permissao.codigo = :permissaoPlataforma)
             then 'PLATAFORMA'
@@ -49,7 +60,7 @@ public interface ConsultaUsuariosRepository extends Repository<UsuarioEntity, UU
     @Query("""
             select usuario.id as idUsuario, aplicacao.id as idAplicacao,
               aplicacao.slug as aplicacao, permissao.codigo as codigo
-            """ + VINCULOS_PLATAFORMA_ATIVOS + """
+            """ + PERMISSOES_PLATAFORMA_ATIVAS + """
               and usuario.id in :usuarios
             order by permissao.codigo
             """)

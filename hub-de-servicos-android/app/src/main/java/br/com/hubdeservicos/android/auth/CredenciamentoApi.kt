@@ -9,7 +9,7 @@ internal fun Municipio.camposEndereco(prefixo: String) = mapOf(
     "$prefixo.cidade" to nome, "$prefixo.uf" to uf
 )
 
-interface CredenciamentoApi {
+interface CredenciamentoApi : CartoesApi {
     fun consultarCredenciamento(acesso: String, provedor: ProvedorCredenciamento): RascunhoCredenciamento?
     fun salvarCredenciamento(acesso: String, provedor: ProvedorCredenciamento, novo: Boolean,
                              dados: RascunhoCredenciamento, confirmarAlteracaoAprovada: Boolean? = null): RascunhoCredenciamento

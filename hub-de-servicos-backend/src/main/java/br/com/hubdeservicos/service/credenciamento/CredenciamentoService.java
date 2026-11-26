@@ -5,11 +5,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 
 import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.CredenciamentoBean;
+import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.CredenciamentoResumoBean;
 import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.DadosBean;
+import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.Modalidade;
 import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.RecebedorBean;
 import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.CompletudeBean;
 import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.ConfirmacaoAlteracao;
 import br.com.hubdeservicos.dto.credenciamento.ContratosCredenciamento.StatusPagarme;
+import br.com.hubdeservicos.dto.administracao.ContratosAdministrativos.PaginaBean;
 import br.com.hubdeservicos.dto.credenciamento.PagarmeRecebedorBean;
 import br.com.hubdeservicos.dto.credenciamento.PagarmeRecebedorBean.UnidadeMonetaria;
 import br.com.hubdeservicos.service.configuracao.AmbienteServicosService.Ambiente;
@@ -33,8 +36,13 @@ import br.com.hubdeservicos.service.configuracao.CriptografiaCredenciais.Credenc
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
@@ -82,6 +90,158 @@ public class CredenciamentoService {
         this.recebedores = recebedores;
         this.ambientes = ambientes;
         this.situacoes = situacoes;
+    }
+
+    @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
+    @Transactional(readOnly = true)
+    public PaginaBean<CredenciamentoResumoBean> listarAdministrativo(int pagina, int tamanho, String nome,
+            String telefone) {
+        PageRequest requisicao = PaginaBean.requisicao(pagina, tamanho, Sort.unsorted());
+        String nomeProcurado = normalizar(nome);
+        String telefoneProcurado = digitos(telefone);
+        List<CredenciamentoPesquisaVO> encontrados = new ArrayList<>();
+
+        for (CredenciamentoEntity registro : registros.listarNaoExcluidos()) {
+            DadosBean dados = ler(registro);
+            String nomeCliente = nomeCliente(dados);
+            String telefoneCliente = telefoneCliente(dados);
+            boolean nomeEncontrado = nomeProcurado.isEmpty() || normalizar(nomeCliente).contains(nomeProcurado);
+            boolean telefoneEncontrado = telefoneProcurado.isEmpty()
+                    || digitos(telefoneCliente).contains(telefoneProcurado);
+
+            if (nomeEncontrado && telefoneEncontrado) {
+                encontrados.add(new CredenciamentoPesquisaVO(registro, dados, nomeCliente, telefoneCliente));
+            }
+        }
+
+        int inicio = (int) Math.min(requisicao.getOffset(), encontrados.size());
+        int fim = Math.min(inicio + requisicao.getPageSize(), encontrados.size());
+        List<CredenciamentoResumoBean> itens = encontrados.subList(inicio, fim).stream()
+                .map(this::resumoAdministrativo).toList();
+        PaginaBean<CredenciamentoResumoBean> resultado = new PaginaBean<>();
+        resultado.setItens(itens);
+        resultado.setPagina(requisicao.getPageNumber());
+        resultado.setTamanho(requisicao.getPageSize());
+        resultado.setTotal(encontrados.size());
+        return resultado;
+    }
+
+    @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
+    @Transactional(readOnly = true)
+    public CredenciamentoBean consultarAdministrativo(UUID id) {
+        CredenciamentoEntity registro = registros.findById(id).filter(cadastro -> !cadastro.excluido())
+                .orElseThrow(CredenciamentoService::ausente);
+        return resposta(registro, ler(registro));
+    }
+
+    @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
+    @Transactional
+    public CredenciamentoBean atualizarAdministrativo(IdentidadeJwtVO operador, UUID id, DadosBean dados,
+            Long versaoEsperada, ConfirmacaoAlteracao confirmacao) {
+        if (versaoEsperada == null) {
+            throw conflitoVersao();
+        }
+
+        CredenciamentoEntity registro = registros.bloquearNaoExcluido(id)
+                .orElseThrow(CredenciamentoService::ausente);
+        conferirVersao(registro, versaoEsperada);
+        DadosBean anterior = ler(registro);
+
+        if (comparacao.iguais(anterior, dados)) {
+            return resposta(registro, anterior);
+        }
+
+        var historico = recebedores.findByIdCredenciamentoOrderByIdAmbiente(registro.getId());
+        if (!historico.isEmpty()) {
+            var protegidos = historico.stream()
+                    .filter(recebedor -> SituacaoCredenciamento.requerConfirmacao(recebedor, registro.versao()))
+                    .toList();
+            boolean aprovado = protegidos.stream()
+                    .anyMatch(recebedor -> recebedor.statusProvedor() == StatusPagarme.ACTIVE
+                            && situacoes.aprovacaoConfirmada(recebedor));
+            if (!protegidos.isEmpty()
+                    && (confirmacao == null || aprovado && confirmacao != ConfirmacaoAlteracao.APROVACAO)) {
+                var status = HttpStatus.CONFLICT;
+                var problema = ProblemDetail.forStatusAndDetail(status,
+                        "Confirme a alteração dos dados já submetidos à Stone.");
+                problema.setProperty("codigo", "CONFIRMAR_ALTERACAO_CREDENCIAMENTO");
+                problema.setProperty("aprovado", aprovado);
+                throw new ErrorResponseException(status, problema, null);
+            }
+        }
+
+        CredenciamentoEntity atualizado = gravar(operador, registro.getProvedor(), dados, registro.getSolicitante(),
+                registro.getId(), Optional.of(registro));
+        return resposta(atualizado, dados);
+    }
+
+    @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
+    @Transactional
+    public void excluirAdministrativo(IdentidadeJwtVO operador, UUID id, Long versaoEsperada) {
+        if (versaoEsperada == null) {
+            throw conflitoVersao();
+        }
+
+        CredenciamentoEntity registro = registros.bloquearNaoExcluido(id)
+                .orElseThrow(CredenciamentoService::ausente);
+        conferirVersao(registro, versaoEsperada);
+        boolean preservarHistorico = registros.possuiHistorico(registro.getId());
+
+        if (!preservarHistorico) {
+            registros.delete(registro);
+        } else {
+            try {
+                String dadosVazios = criptografia.criptografar(contexto(registro.getId(), registro.getSolicitante()),
+                        "{}");
+                registro.excluir(dadosVazios, relogio.instant());
+            } catch (CredencialIndisponivel erro) {
+                throw dadosIndisponiveis();
+            }
+        }
+
+        var metadados = json.createObjectNode().put("idRecurso", registro.getId().toString())
+                .put("historicoPreservado", preservarHistorico);
+        var auditoriaPreparada = new AuditoriaEntity(operador.getIdUsuario(), operador.getIdAplicacao(),
+                "EXCLUIR_CREDENCIAMENTO", "credenciamento_empresarial", null, metadados, null);
+        auditoria.save(auditoriaPreparada);
+        registros.flush();
+    }
+
+    @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
+    @Transactional(readOnly = true)
+    public UUID titularElegivelParaEnvioAdministrativo(UUID id) {
+        CredenciamentoEntity registro = registros.findById(id).filter(cadastro -> !cadastro.excluido())
+                .orElseThrow(CredenciamentoService::ausente);
+        conferirTitularTrabalhador(registro.getSolicitante(), false);
+        DadosBean dados = ler(registro);
+        if (dados.getModalidade() != Modalidade.INDIVIDUAL) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A submissão à Stone está disponível apenas para Pessoa Física.");
+        }
+        return registro.getSolicitante();
+    }
+
+    UUID conferirTitularTrabalhador(UUID titular, boolean escrita) {
+        if (escrita) {
+            usuarios.bloquearPorId(titular).orElseThrow(CredenciamentoService::ausente);
+        } else {
+            usuarios.findById(titular).orElseThrow(CredenciamentoService::ausente);
+        }
+
+        List<String> codigos = permissoes.listarCodigosAtivos(titular);
+        if (!codigos.contains(PapelUsuario.TRABALHADOR.codigoPermissao())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "O titular precisa ter selecionado o perfil Trabalhador para enviar à Stone.");
+        }
+        return titular;
+    }
+
+    void registrarSubmissaoAdministrativa(IdentidadeJwtVO operador, UUID credenciamento, UUID tentativa) {
+        var metadados = json.createObjectNode().put("idRecurso", credenciamento.toString())
+                .put("tentativa", tentativa.toString());
+        var auditoriaPreparada = new AuditoriaEntity(operador.getIdUsuario(), operador.getIdAplicacao(),
+                "SUBMETER_CREDENCIAMENTO_STONE", "credenciamento_empresarial", null, metadados, null);
+        auditoria.save(auditoriaPreparada);
     }
 
     @Transactional(readOnly = true)
@@ -265,7 +425,7 @@ public class CredenciamentoService {
                 throw dadosIndisponiveis();
             }
         }
-        var auditoriaEntityPreparado = new AuditoriaEntity(usuario, identidade.getIdAplicacao(),
+        var auditoriaEntityPreparado = new AuditoriaEntity(identidade.getIdUsuario(), identidade.getIdAplicacao(),
                 "EXCLUIR_CREDENCIAMENTO", "credenciamento_empresarial", null, json.createObjectNode()
                         .put("idRecurso", cadastro.getId().toString()).put("historicoPreservado", preservarHistorico),
                 null);
@@ -301,7 +461,7 @@ public class CredenciamentoService {
             registro.atualizar(protegido, agora);
         }
         var metadados = json.createObjectNode().put("idRecurso", id.toString()).put("provedor", provedor.name());
-        var auditoriaEntityPreparado2 = new AuditoriaEntity(usuario, identidade.getIdAplicacao(),
+        var auditoriaEntityPreparado2 = new AuditoriaEntity(identidade.getIdUsuario(), identidade.getIdAplicacao(),
                 atual.isEmpty() ? "CRIAR_CREDENCIAMENTO" : "ATUALIZAR_CREDENCIAMENTO", "credenciamento_empresarial",
                 null, metadados, null);
         auditoria.save(auditoriaEntityPreparado2);
@@ -316,6 +476,65 @@ public class CredenciamentoService {
         if (versaoEsperada != null && cadastro.versao() != versaoEsperada) {
             throw conflitoVersao();
         }
+    }
+
+    private CredenciamentoResumoBean resumoAdministrativo(CredenciamentoPesquisaVO pesquisa) {
+        CredenciamentoEntity registro = pesquisa.registro();
+        CredenciamentoBean respostaCompleta = resposta(registro, pesquisa.dados());
+        CredenciamentoResumoBean resumoPreparado = new CredenciamentoResumoBean();
+        resumoPreparado.setId(registro.getId());
+        resumoPreparado.setProvedor(registro.getProvedor());
+        resumoPreparado.setNomeCliente(pesquisa.nomeCliente());
+        resumoPreparado.setTelefone(pesquisa.telefone());
+        resumoPreparado.setModalidade(pesquisa.dados().getModalidade());
+        resumoPreparado.setAtualizadoEm(registro.getAtualizadoEm());
+        resumoPreparado.setVersao(registro.versao());
+        resumoPreparado.setCompletude(respostaCompleta.getCompletude());
+        resumoPreparado.setRecebedor(respostaCompleta.getRecebedor());
+        return resumoPreparado;
+    }
+
+    private static String nomeCliente(DadosBean dados) {
+        if (dados.getPessoaFisica() != null) {
+            return dados.getPessoaFisica().getNome();
+        }
+
+        if (dados.getEmpresa() != null) {
+            String nomeFantasia = dados.getEmpresa().getNomeFantasia();
+            if (nomeFantasia != null && !nomeFantasia.isBlank()) {
+                return nomeFantasia;
+            }
+            return dados.getEmpresa().getRazaoSocial();
+        }
+
+        return dados.getRepresentante() == null ? null : dados.getRepresentante().getNome();
+    }
+
+    private static String telefoneCliente(DadosBean dados) {
+        if (dados.getPessoaFisica() != null) {
+            return dados.getPessoaFisica().getTelefone();
+        }
+
+        if (dados.getEmpresa() != null) {
+            String telefoneEmpresa = dados.getEmpresa().getTelefone();
+            if (telefoneEmpresa != null && !telefoneEmpresa.isBlank()) {
+                return telefoneEmpresa;
+            }
+        }
+
+        return dados.getRepresentante() == null ? null : dados.getRepresentante().getTelefone();
+    }
+
+    private static String normalizar(String valor) {
+        return valor == null ? "" : valor.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static String digitos(String valor) {
+        return valor == null ? "" : valor.replaceAll("[^0-9]", "");
+    }
+
+    private record CredenciamentoPesquisaVO(CredenciamentoEntity registro, DadosBean dados, String nomeCliente,
+            String telefone) {
     }
 
     static ErrorResponseException conflitoVersao() {
@@ -381,7 +600,7 @@ public class CredenciamentoService {
         return "credenciamento:" + id + ":" + usuario;
     }
 
-    private static ResponseStatusException ausente() {
+    static ResponseStatusException ausente() {
         var responseStatusExceptionPreparado = new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Credenciamento ainda não cadastrado.");
         return responseStatusExceptionPreparado;

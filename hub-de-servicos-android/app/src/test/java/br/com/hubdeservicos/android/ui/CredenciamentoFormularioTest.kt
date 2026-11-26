@@ -13,6 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CredenciamentoFormularioTest {
+    @Test fun converteDataBrasileiraDigitadaParaIsoComValidacaoEstrita() {
+        val hoje = java.time.LocalDate.of(2026, 11, 26)
+        assertEquals("1990-02-03", dataDigitadaParaIso("03/02/1990", hoje))
+        assertEquals(null, dataDigitadaParaIso("31/02/1990", hoje))
+        assertEquals(null, dataDigitadaParaIso("27/11/2026", hoje))
+        assertEquals("03/02/1990", dataIsoParaBrasileira("1990-02-03"))
+    }
+
     @Test fun descartaNomeDaMaeEmRascunhosLegadosEEdicoes() {
         for ((modalidade, secao) in listOf("INDIVIDUAL" to "pessoaFisica", "CORPORATION" to "representante")) {
             val carregado = RascunhoCredenciamento.de(JSONObject("""

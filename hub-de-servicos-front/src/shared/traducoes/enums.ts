@@ -28,6 +28,43 @@ export const rotulosEnum = {
     PENDENTE: 'Pendente de confirmação',
     VERIFICADO: 'Verificado',
   },
+  modalidadeCredenciamento: {
+    INDIVIDUAL: 'Pessoa Física',
+    CORPORATION: 'Pessoa Jurídica',
+  },
+  tipoTelefoneCredenciamento: {
+    CELULAR: 'Celular',
+    FIXO: 'Fixo',
+  },
+  tipoContaBancaria: {
+    CORRENTE: 'Conta corrente',
+    POUPANCA: 'Conta poupança',
+  },
+  tipoTitularConta: {
+    INDIVIDUAL: 'Pessoa Física',
+    COMPANY: 'Pessoa Jurídica',
+  },
+  ambienteStone: {
+    DEV: 'Desenvolvimento',
+    PROD: 'Produção',
+  },
+  situacaoRecebedor: {
+    NAO_ENVIADO: 'Não enviado',
+    EM_ANALISE: 'Em análise',
+    FALHA: 'Falha',
+    INDETERMINADO: 'Resultado indeterminado',
+    CRIADO: 'Criado na Stone',
+    AGUARDANDO_NOVA_SUBMISSAO: 'Aguardando nova submissão',
+  },
+  statusPagarme: {
+    REGISTRATION: 'Cadastro recebido',
+    AFFILIATION: 'Afiliação em análise',
+    ACTIVE: 'Ativo',
+    REFUSED: 'Recusado',
+    SUSPENDED: 'Suspenso',
+    INACTIVE: 'Inativo',
+    BLOCKED: 'Bloqueado',
+  },
   permissao: {
     PLATAFORMA_EMPRESA: 'Empresa',
     PLATAFORMA_TRABALHADOR: 'Trabalhador',

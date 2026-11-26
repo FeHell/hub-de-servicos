@@ -40,4 +40,5 @@
     <include file="credenciamento/diagnostico-recebedor-stone.xml" relativeToChangelogFile="true"/>
     <include file="credenciamento/revisoes-recebedor-stone.xml" relativeToChangelogFile="true"/>
     <include file="credenciamento/exclusao-formulario.xml" relativeToChangelogFile="true"/>
+    <include file="cartao/carteira-tokenizada.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

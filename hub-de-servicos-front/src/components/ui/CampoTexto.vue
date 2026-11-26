@@ -5,7 +5,7 @@ defineOptions({ inheritAttrs: false })
 defineProps<{
   id: string
   rotulo: string
-  tipo?: 'text' | 'email' | 'password'
+  tipo?: 'text' | 'email' | 'password' | 'date' | 'tel'
   erro?: string
   descricao?: string
   autocomplete?: string

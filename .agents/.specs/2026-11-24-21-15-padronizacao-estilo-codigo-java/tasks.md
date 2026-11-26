@@ -14,7 +14,7 @@ A execução foi autorizada explicitamente pelo usuário nesta conversa. As caix
 - [x] T002 — Resolver nominalmente a política dos 6 records candidatos a VO e do wrapper `AutenticacaoPagarme.Conta`: aprovar getters sem setters/imutabilidade e os construtores controlados, ou revisar o desenho antes de continuar esses tipos.
 - [x] T003 — Ratificar a preservação do record de configuração Spring, das 6 chaves JPA e dos construtores de DI/entidades; registrar qualquer exceção adicional antes de executar.
 - [x] T004 — Conferir o inventário contra os fontes atuais, preservar alterações locais e fechar a matriz de nomes, inclusive interface selada e tipos aninhados, sem renomear categorias fora do escopo.
-- [x] T005 — Atualizar `AGENTS.md`, `README.md` e `hub-de-servicos-backend/README.md` com o padrão aprovado de Beans/VOs, construção, comentários e identificadores `.specs/aaaa-mm-dd-hh-mm-descricao`, sem apagar instruções existentes.
+- [x] T005 — Atualizar `AGENTS.md`, `README.md` e `hub-de-servicos-backend/README.md` com o padrão aprovado de Beans/VOs, construção, comentários e identificadores `.agents/.specs/aaaa-mm-dd-hh-mm-descricao`, sem apagar instruções existentes.
 
 ## Fase 1 — Baseline e caracterização
 

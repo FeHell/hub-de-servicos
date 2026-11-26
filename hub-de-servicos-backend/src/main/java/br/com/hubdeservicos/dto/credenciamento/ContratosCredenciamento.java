@@ -1153,6 +1153,102 @@ public final class ContratosCredenciamento {
         }
     }
 
+    @Schema(name = "CredenciamentoResumo")
+    public static final class CredenciamentoResumoBean {
+        private UUID id;
+
+        private ProvedorCredenciamento provedor;
+
+        private String nomeCliente;
+
+        private String telefone;
+
+        private Modalidade modalidade;
+
+        private Instant atualizadoEm;
+
+        private long versao;
+
+        private CompletudeBean completude;
+
+        private RecebedorBean recebedor;
+
+        public CredenciamentoResumoBean() {
+        }
+
+        public UUID getId() {
+            return id;
+        }
+
+        public void setId(UUID id) {
+            this.id = id;
+        }
+
+        public ProvedorCredenciamento getProvedor() {
+            return provedor;
+        }
+
+        public void setProvedor(ProvedorCredenciamento provedor) {
+            this.provedor = provedor;
+        }
+
+        public String getNomeCliente() {
+            return nomeCliente;
+        }
+
+        public void setNomeCliente(String nomeCliente) {
+            this.nomeCliente = nomeCliente;
+        }
+
+        public String getTelefone() {
+            return telefone;
+        }
+
+        public void setTelefone(String telefone) {
+            this.telefone = telefone;
+        }
+
+        public Modalidade getModalidade() {
+            return modalidade;
+        }
+
+        public void setModalidade(Modalidade modalidade) {
+            this.modalidade = modalidade;
+        }
+
+        public Instant getAtualizadoEm() {
+            return atualizadoEm;
+        }
+
+        public void setAtualizadoEm(Instant atualizadoEm) {
+            this.atualizadoEm = atualizadoEm;
+        }
+
+        public long getVersao() {
+            return versao;
+        }
+
+        public void setVersao(long versao) {
+            this.versao = versao;
+        }
+
+        public CompletudeBean getCompletude() {
+            return completude;
+        }
+
+        public void setCompletude(CompletudeBean completude) {
+            this.completude = completude;
+        }
+
+        public RecebedorBean getRecebedor() {
+            return recebedor;
+        }
+
+        public void setRecebedor(RecebedorBean recebedor) {
+            this.recebedor = recebedor;
+        }
+    }
+
     public enum ConfirmacaoAlteracao {
         SUBMISSAO, APROVACAO
     }
@@ -1216,6 +1312,33 @@ public final class ContratosCredenciamento {
         @Override
         public String toString() {
             return "EnviarRecebedor[" + "ambiente=" + ambiente + ", dados=" + dados + "]";
+        }
+    }
+
+    @Schema(name = "SubmissaoAdministrativa")
+    public static final class SubmissaoAdministrativaBean {
+        @NotNull
+        private Ambiente ambiente;
+
+        private UUID tentativa;
+
+        public SubmissaoAdministrativaBean() {
+        }
+
+        public Ambiente getAmbiente() {
+            return ambiente;
+        }
+
+        public void setAmbiente(Ambiente ambiente) {
+            this.ambiente = ambiente;
+        }
+
+        public UUID getTentativa() {
+            return tentativa;
+        }
+
+        public void setTentativa(UUID tentativa) {
+            this.tentativa = tentativa;
         }
     }
 

@@ -52,6 +52,7 @@ it('mostra grupos autorizados e mantém o submenu selecionado na edição', asyn
       { path: '/', name: 'inicio', component: componente },
       { path: '/configuracoes/aparencia', name: 'aparencia', component: componente },
       { path: '/cadastros/usuarios', name: 'usuarios', component: componente },
+      { path: '/cadastros/credenciamentos', name: 'credenciamentos', component: componente },
       {
         path: '/cadastros/usuarios/:id/editar',
         name: 'usuarios-editar',

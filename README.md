@@ -7,7 +7,7 @@ Base administrativa independente com autenticação, controle de acesso e audito
 | [hub-de-servicos-front](hub-de-servicos-front/README.md) | Interface Vue 3, TypeScript, Pinia, Vue Router, Vite e Vitest |
 | [hub-de-servicos-backend](hub-de-servicos-backend/README.md) | Monólito modular em Java 21, Spring Boot 3.2.4, Spring Security, JPA/Hibernate, Liquibase e PostgreSQL |
 | [hub-de-servicos-android](hub-de-servicos-android/README.md) | App Android nativo com cadastro, login e sessão |
-| [AGENTS.md](AGENTS.md) | Convenções do projeto e orientações para futuras implementações com o Codex |
+| [Instruções do agente](.agents/AGENTS.md) | Convenções do projeto e orientações para futuras atividades com o Codex |
 
 ## Executar em desenvolvimento
 
@@ -52,4 +52,4 @@ A infraestrutura reaproveitável inclui autenticação, sessões, autorização 
 
 Tipos de transporte são Beans com sufixo `Bean`, getters/setters explícitos e montagem em etapas. VOs usam `VO`, preservando imutabilidade quando exigida por identidade, segurança ou hashing. Entidades, configurações Spring e injeção de dependências mantêm as convenções próprias. Não compor objetos novos no retorno ou nos argumentos de outro construtor. A organização deve preservar JSON, validações, igualdade e comportamento dos serviços.
 
-As solicitações são documentadas em `.specs/aaaa-mm-dd-hh-mm-breve-descricao/`, com um documento principal de mesmo identificador e os arquivos `spec.md`, `plan.md` e `tasks.md`. Executar somente após aprovação explícita e comprovar cada tarefa antes de marcá-la. Consulte o `AGENTS.md` da raiz e o planejamento aprovado para as exceções nominais.
+As solicitações são documentadas em `.agents/.specs/aaaa-mm-dd-hh-mm-breve-descricao/`, com um documento principal de mesmo identificador e os arquivos `spec.md`, `plan.md` e `tasks.md`. Executar somente após aprovação explícita e comprovar cada tarefa antes de marcá-la. Consulte `.agents/AGENTS.md` e o planejamento aprovado para as exceções nominais.

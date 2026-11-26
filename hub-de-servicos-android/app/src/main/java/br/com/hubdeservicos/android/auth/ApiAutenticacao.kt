@@ -141,6 +141,25 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
     override fun atualizarRecebedor(acesso: String, provedor: ProvedorCredenciamento) =
         RecebedorCredenciamento.de(requisicao("POST", "/credenciamentos/${provedor.name}/recebedor/consulta", acesso = acesso, perfil = true))
 
+    override fun configuracaoCartoes(acesso: String): ConfiguracaoTokenizacao {
+        val resposta = requisicao("GET", "/cartoes/configuracao", acesso = acesso, perfil = true)
+        return ConfiguracaoTokenizacao(resposta.getString("publicKey"), resposta.getString("ambiente"))
+    }
+
+    override fun listarCartoes(acesso: String): List<CartaoSeguro> = cartoes(resposta("GET", "/cartoes", acesso = acesso, perfil = true))
+
+    override fun adicionarCartao(acesso: String, token: String): List<CartaoSeguro> = cartoes(
+        resposta("POST", "/cartoes", JSONObject().put("token", token), acesso, perfil = true))
+
+    private fun cartoes(json: String): List<CartaoSeguro> {
+        val lista = org.json.JSONArray(json)
+        return List(lista.length()) { indice ->
+            val item = lista.getJSONObject(indice)
+            CartaoSeguro(item.getString("id"), item.optString("bandeira", "Cartão"),
+                item.getString("ultimosQuatro"))
+        }
+    }
+
     private fun cabecalhosCredenciamento(dados: RascunhoCredenciamento, confirmarAlteracaoAprovada: Boolean? = null) = buildMap {
         dados.versao?.let { put("X-Versao-Credenciamento", it.toString()) }
         dados.id?.let { put("X-Credenciamento-Id", it) }

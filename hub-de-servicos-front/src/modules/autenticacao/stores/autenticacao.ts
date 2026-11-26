@@ -109,7 +109,7 @@ export const useAutenticacao = defineStore('autenticacao', () => {
 
   async function requisitarAutenticado<T>(
     caminho: string,
-    opcoes: Pick<OpcoesRequisicao, 'metodo' | 'corpo'> = {},
+    opcoes: Pick<OpcoesRequisicao, 'metodo' | 'corpo' | 'headers'> = {},
   ): Promise<T> {
     const identidade = usuario.value
     const atual = geracao
