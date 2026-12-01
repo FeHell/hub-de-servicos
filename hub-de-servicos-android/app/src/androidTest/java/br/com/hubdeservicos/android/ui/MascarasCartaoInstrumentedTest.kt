@@ -23,7 +23,8 @@ class MascarasCartaoInstrumentedTest : InstrumentationTestCase() {
         super.setUp()
         runTestOnUiThread {
             val contexto = instrumentation.targetContext
-            formulario = CartaoCreditoView(contexto, Estado(), { pan, nome, doc, exp, codigo ->
+            formulario = CartaoCreditoView(contexto, Estado(tela = Tela.CARTAO_CREDITO, cartoesCarregados = true),
+                { pan, nome, doc, exp, codigo ->
                 dadosEnviados = listOf(pan, nome, doc, exp, codigo)
             }, {}, {})
             val campos = (0 until formulario.childCount).map { formulario.getChildAt(it) }
@@ -46,7 +47,8 @@ class MascarasCartaoInstrumentedTest : InstrumentationTestCase() {
             assertEquals(View.VISIBLE, formulario.visibility)
             assertEquals(InputType.TYPE_CLASS_NUMBER, numero.inputType and InputType.TYPE_MASK_CLASS)
             assertEquals(0, numero.inputType and InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-            assertEquals(InputType.TYPE_NUMBER_VARIATION_PASSWORD, cvv.inputType and InputType.TYPE_MASK_VARIATION)
+            assertEquals(InputType.TYPE_CLASS_NUMBER, cvv.inputType and InputType.TYPE_MASK_CLASS)
+            assertEquals(0, cvv.inputType and InputType.TYPE_MASK_VARIATION)
             assertEquals("1234 5678 1234 5678", mascaraNumero("1234567812345678"))
             assertEquals("1234 5678 1234 5678", mascaraNumero("1234 5678 1234 5678"))
             assertEquals("1234 5678 1234 5678", mascaraNumero("12a34b5678c1234d5678e"))

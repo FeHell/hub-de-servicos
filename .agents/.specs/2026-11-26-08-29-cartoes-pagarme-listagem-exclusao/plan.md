@@ -11,10 +11,11 @@
 7. Segurança Web: declarar explicitamente `GET /api/v1/app/cartoes`, `GET /api/v1/app/cartoes/configuracao`, `POST /api/v1/app/cartoes` e `DELETE /api/v1/app/cartoes/{idCartao}` como rotas autenticadas; manter validação Empresa no serviço.
 8. Android: preservar a instância do `CartaoCreditoView` nas atualizações transitórias da mesma tela; exibir erro sem perder o formulário e limpar campos apenas após sucesso.
 9. Testes isolados com RestClient HTTP mockado, WebMvcTest da segurança e teste instrumentado Android. Não usar banco/conta real. Build backend e Android; testes que não gravam PostgreSQL. Revisar schema existente sem executar migração.
+10. Android: usar entrada numérica visível para CVV e controlar o estado de carregamento da lista para recolher o formulário quando já houver cartão; oferecer ação explícita para adicionar outro.
 
 ## Componentes afetados
 
-- Android: `CartaoCreditoView`, `MainActivity`, `AutenticacaoModel`, `ApiAutenticacao`, `CartoesApi` e testes instrumentados.
+- Android: `CartaoCreditoView`, `MainActivity`, `AutenticacaoModel`, `ApiAutenticacao`, `CartoesApi`, recursos de texto e testes instrumentados.
 - Backend: `CartoesAppController`, `CartoesAppService`, `SegurancaWeb` e teste HTTP sem banco.
 - Não renomear entidades ou modificar contratos externos fora dos endpoints Hub necessários.
 

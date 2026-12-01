@@ -25,6 +25,7 @@ internal class CartaoCreditoView(
 ) : LinearLayout(context) {
     private val listaCartoes = LinearLayout(context).apply { orientation = VERTICAL }
     private val mensagens = LinearLayout(context).apply { orientation = VERTICAL }
+    private val formularioCampos = LinearLayout(context).apply { orientation = VERTICAL }
     private val numero = context.entrada(InputType.TYPE_CLASS_NUMBER, context.getString(R.string.cartao_numero))
         .apply { aplicarMascaraNumeroCartao() }
     private val titular = context.entrada(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
@@ -33,13 +34,20 @@ internal class CartaoCreditoView(
         context.getString(R.string.cartao_documento_titular)).apply { aplicarMascaraDocumentoCartao() }
     private val validade = context.entrada(InputType.TYPE_CLASS_NUMBER,
         context.getString(R.string.cartao_validade)).apply { aplicarMascaraValidadeCartao() }
-    private val cvv = context.entrada(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
-        context.getString(R.string.cartao_cvv))
+    private val cvv = context.entrada(InputType.TYPE_CLASS_NUMBER, context.getString(R.string.cartao_cvv))
     private val avisoValidacao = context.texto(context.getString(R.string.cartao_erro), 14,
         R.color.gastro_terracota).apply { visibility = View.GONE }
     private val botaoAdicionar: Button = context.botaoCadastro(R.string.cartao_credito_adicionar, true) {
         enviar()
     }
+    private val botaoAdicionarOutro: Button = context.botaoCadastro(R.string.cartao_adicionar_outro, true) {
+        formularioAbertoManualmente = true
+        formularioAberto = true
+        aplicarVisibilidadeFormulario()
+    }.apply { visibility = View.GONE }
+    private var estadoAtualizado = estado
+    private var formularioAberto = false
+    private var formularioAbertoManualmente = false
     private var estadoSucessoAnterior = false
 
     init {
@@ -51,34 +59,56 @@ internal class CartaoCreditoView(
             Typeface.create("serif", Typeface.BOLD)).apply { isAccessibilityHeading = true })
         adicionar(context.texto(context.getString(R.string.cartao_credito_descricao), 16, R.color.gastro_texto), 10)
         adicionar(listaCartoes, 12)
-        adicionar(numero, 14)
-        adicionar(titular, 8)
-        adicionar(documento, 8)
-        adicionar(validade, 8)
-        adicionar(cvv, 8)
-        adicionar(avisoValidacao, 8)
+        adicionar(botaoAdicionarOutro, 12)
+        formularioCampos.adicionar(numero, 14)
+        formularioCampos.adicionar(titular, 8)
+        formularioCampos.adicionar(documento, 8)
+        formularioCampos.adicionar(validade, 8)
+        formularioCampos.adicionar(cvv, 8)
+        formularioCampos.adicionar(avisoValidacao, 8)
+        formularioCampos.adicionar(botaoAdicionar, 16)
+        adicionar(formularioCampos)
         adicionar(mensagens, 8)
-        adicionar(botaoAdicionar, 16)
         adicionar(context.botaoCadastro(R.string.perfil_voltar, true, false, voltar), 8)
         atualizar(estado)
     }
 
     fun atualizar(estado: Estado) {
+        estadoAtualizado = estado
         renderizarCartoes(estado)
         renderizarMensagens(estado)
         botaoAdicionar.isEnabled = !estado.carregando
         botaoAdicionar.alpha = if (estado.carregando) 0.55f else 1f
 
         val sucesso = estado.mensagem == R.string.cartao_sucesso
-        if (sucesso && !estadoSucessoAnterior) limparCampos()
+        if (sucesso && !estadoSucessoAnterior) {
+            limparCampos()
+            formularioAbertoManualmente = false
+            formularioAberto = false
+        } else if (!estado.cartoesCarregados) {
+            formularioAberto = false
+        } else if (estado.cartoes.isEmpty()) {
+            formularioAbertoManualmente = false
+            formularioAberto = true
+        } else if (!formularioAbertoManualmente) {
+            formularioAberto = false
+        }
         estadoSucessoAnterior = sucesso
+        aplicarVisibilidadeFormulario()
+    }
+
+    private fun aplicarVisibilidadeFormulario() {
+        formularioCampos.visibility = if (formularioAberto) View.VISIBLE else View.GONE
+        botaoAdicionarOutro.visibility = if (estadoAtualizado.cartoesCarregados &&
+            estadoAtualizado.cartoes.isNotEmpty() && !formularioAberto) View.VISIBLE else View.GONE
     }
 
     private fun renderizarCartoes(estado: Estado) {
         listaCartoes.removeAllViews()
         if (estado.cartoes.isEmpty()) {
-            listaCartoes.adicionar(context.texto(context.getString(R.string.cartao_credito_em_breve),
-                14, R.color.gastro_texto_suave))
+            val mensagem = if (estado.cartoesCarregados) R.string.cartao_sem_cartoes
+                else R.string.cartao_carregando
+            listaCartoes.adicionar(context.texto(context.getString(mensagem), 14, R.color.gastro_texto_suave))
         }
         for (cartao in estado.cartoes) {
             listaCartoes.adicionar(LinearLayout(context).apply {

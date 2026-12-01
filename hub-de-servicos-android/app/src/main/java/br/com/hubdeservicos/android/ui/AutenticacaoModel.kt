@@ -51,6 +51,7 @@ data class Estado(
     val camposInvalidos: List<String> = emptyList(),
     val confirmarAlteracaoAprovada: Boolean? = null,
     val cartoes: List<CartaoSeguro> = emptyList(),
+    val cartoesCarregados: Boolean = false,
     val configuracaoCartoes: ConfiguracaoTokenizacao? = null
 ) {
     internal fun reiniciarCredenciamento(): Estado = copy(
@@ -190,11 +191,12 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     fun abrirCartaoCredito() {
         if (estado.carregando || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
-        atualizar(estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = emptyList(), configuracaoCartoes = null,
+        atualizar(estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = emptyList(), cartoesCarregados = false,
+            configuracaoCartoes = null,
             carregando = false, mensagem = null, erro = null, erroPerfil = null))
         executar(cadastral = true) {
             val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
-            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false)
+            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, cartoesCarregados = true, carregando = false)
         }
     }
 
@@ -203,7 +205,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         executar(cadastral = true) {
             val cartoes = sessao.autenticado { apiCredenciamento.adicionarCartao(it, numero, titular,
                 documento, validade, cvv, "Conecta Cheff") }
-            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false,
+            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, cartoesCarregados = true, carregando = false,
                 mensagem = R.string.cartao_sucesso, erro = null)
         }
     }
@@ -212,7 +214,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         if (estado.carregando || estado.tela != Tela.CARTAO_CREDITO || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
         executar(cadastral = true) {
             val cartoes = sessao.autenticado { apiCredenciamento.excluirCartao(it, idCartao) }
-            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false,
+            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, cartoesCarregados = true, carregando = false,
                 mensagem = R.string.cartao_excluido, erro = null, erroPerfil = null)
         }
     }
@@ -520,7 +522,9 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             } catch (_: IllegalStateException) {
                 anterior.copy(erro = R.string.erro_configuracao)
             }
-            principal.post { atualizar(novoEstado) }
+            val cartoesCarregados = novoEstado.cartoesCarregados ||
+                (anterior.tela == Tela.CARTAO_CREDITO && novoEstado.tela == Tela.CARTAO_CREDITO)
+            principal.post { atualizar(novoEstado.copy(cartoesCarregados = cartoesCarregados)) }
         }
     }
 

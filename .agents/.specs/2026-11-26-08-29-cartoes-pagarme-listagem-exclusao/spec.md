@@ -16,6 +16,9 @@ Corrigir a abertura indisponível da tela Cartão de Crédito e completar os flu
 - As rotas de cartões devem passar pela cadeia de segurança para usuários autenticados do app; a autorização de papel Empresa continua validada no serviço.
 - O envio deve chegar ao controller `POST /api/v1/app/cartoes`; os dados digitados permanecem na tela durante o processamento e em caso de erro.
 - O formulário só limpa os campos depois da confirmação de sucesso do backend.
+- O campo Código de segurança mostra os dígitos enquanto são digitados; não deve usar variação de entrada de senha.
+- Com um ou mais cartões salvos e a lista carregada, o formulário fica recolhido e a tela oferece “Adicionar outro cartão”. O formulário abre automaticamente quando a carteira não contém cartões e após a ação explícita do usuário.
+- Enquanto a lista inicial carrega, o formulário permanece recolhido até confirmar se há cartões; erro de carregamento deve continuar exibido e permitir recuperação.
 
 ## Regras de autorização e segurança
 

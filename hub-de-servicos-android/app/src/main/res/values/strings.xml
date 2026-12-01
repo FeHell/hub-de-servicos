@@ -104,8 +104,10 @@
     <string name="cred_conta_indisponivel">Não foi possível acessar os dados da conta que vou receber agora.</string>
     <string name="cartao_credito_titulo">Cartão de crédito</string>
     <string name="cartao_credito_descricao">Nesta área sua empresa poderá gerenciar cartões de crédito.</string>
-    <string name="cartao_credito_em_breve">O cadastro de cartões estará disponível em uma próxima etapa.</string>
     <string name="cartao_credito_adicionar">Adicionar cartão</string>
+    <string name="cartao_adicionar_outro">Adicionar outro cartão</string>
+    <string name="cartao_sem_cartoes">Nenhum cartão cadastrado.</string>
+    <string name="cartao_carregando">Carregando cartões…</string>
     <string name="cartao_credito_final">%1$s · final %2$s</string>
     <string name="cartao_numero">Número do cartão</string>
     <string name="cartao_validade">Validade (MM/AA)</string>

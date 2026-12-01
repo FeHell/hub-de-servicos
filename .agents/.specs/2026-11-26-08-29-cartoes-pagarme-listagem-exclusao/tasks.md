@@ -35,3 +35,12 @@
 - `./gradlew :app:compileDebugKotlin :app:assembleDebug :app:assembleDebugAndroidTest`: passou.
 - `./gradlew :app:connectedDebugAndroidTest`: passou, 2 testes no Pixel 8 Pro API 35; inclui retenção dos campos durante carregamento/erro e limpeza após sucesso.
 - As verificações de runtime/banco e chamadas reais à Pagar.me não foram executadas.
+
+## Ajustes de exibição do formulário e CVV
+
+- [x] Exibir os dígitos do Código de segurança no campo enquanto são digitados.
+- [x] Colapsar o formulário quando a carteira carregada tem cartões e mostrar a ação “Adicionar outro cartão”.
+- [x] Abrir o formulário automaticamente quando não há cartões; mantê-lo aberto após ação explícita e erro de cadastro.
+- [x] Representar o estado de carregamento da listagem para não exibir o formulário antes de saber se já há cartões.
+- [ ] Validar os novos estados visualmente/em teste instrumentado Android.
+- [ ] Executar build Android e registrar resultado.
