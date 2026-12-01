@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CartaoPagarmeRepository extends JpaRepository<CartaoPagarmeEntity, UUID> {
     List<CartaoPagarmeEntity> findByIdCarteiraOrderByCriadoEm(UUID carteira);
     boolean existsByIdCarteiraAndIdCartaoPagarme(UUID carteira, String cartao);
+    long deleteByIdCarteiraAndIdCartaoPagarme(UUID carteira, String cartao);
 }

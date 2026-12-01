@@ -13,8 +13,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/app/cartoes")
+@RequestMapping(CartoesAppController.ROTA)
 public class CartoesAppController {
+    public static final String ROTA = "/api/v1/app/cartoes";
     private final CartoesAppService cartoes;
 
     public CartoesAppController(CartoesAppService cartoes) {
@@ -34,6 +35,12 @@ public class CartoesAppController {
     @PostMapping
     public ResponseEntity<List<CartaoResumoDTO>> adicionar(@AuthenticationPrincipal IdentidadeJwtVO identidade,
             @Valid @RequestBody AdicionarDTO dados) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cartoes.adicionar(identidade, dados.token()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cartoes.adicionar(identidade, dados));
+    }
+
+    @DeleteMapping("/{idCartao}")
+    public ResponseEntity<List<CartaoResumoDTO>> excluir(@AuthenticationPrincipal IdentidadeJwtVO identidade,
+            @PathVariable String idCartao) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cartoes.excluir(identidade, idCartao));
     }
 }

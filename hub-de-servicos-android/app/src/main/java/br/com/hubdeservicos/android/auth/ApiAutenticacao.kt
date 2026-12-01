@@ -148,8 +148,23 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
 
     override fun listarCartoes(acesso: String): List<CartaoSeguro> = cartoes(resposta("GET", "/cartoes", acesso = acesso, perfil = true))
 
-    override fun adicionarCartao(acesso: String, token: String): List<CartaoSeguro> = cartoes(
-        resposta("POST", "/cartoes", JSONObject().put("token", token), acesso, perfil = true))
+    override fun adicionarCartao(acesso: String, numero: String, titular: String, documento: String,
+                                 validade: String, cvv: String, label: String): List<CartaoSeguro> {
+        val partes = validade.split('/')
+        require(partes.size == 2)
+        val corpo = JSONObject().put("type", "card").put("card", JSONObject()
+            .put("number", numero.filter(Char::isDigit)).put("holder_name", titular.trim())
+            .put("holder_document", documento.filter(Char::isDigit))
+            .put("exp_month", partes[0].filter(Char::isDigit))
+            .put("exp_year", partes[1].filter(Char::isDigit))
+            .put("cvv", cvv.filter(Char::isDigit)).put("label", label))
+        return cartoes(resposta("POST", "/cartoes", corpo, acesso, perfil = true))
+    }
+
+    override fun excluirCartao(acesso: String, idCartao: String): List<CartaoSeguro> {
+        require(idCartao.matches(Regex("card_[A-Za-z0-9_-]{1,74}")))
+        return cartoes(resposta("DELETE", "/cartoes/$idCartao", acesso = acesso, perfil = true))
+    }
 
     private fun cartoes(json: String): List<CartaoSeguro> {
         val lista = org.json.JSONArray(json)
@@ -212,7 +227,8 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
                     }.orEmpty() else emptyList()
                 throw FalhaApi(status, !perfil && detalhe?.contains("72 bytes", ignoreCase = true) == true,
                     detalhe.takeIf { perfil && (status in setOf(400, 409, 410, 422, 429, 502)
-                        || rota.startsWith("/credenciamentos/") && status in setOf(403, 503)) }, campos,
+                        || rota.startsWith("/credenciamentos/") && status in setOf(403, 503)
+                        || rota.startsWith("/cartoes") && status in setOf(403, 503)) }, campos,
                     problema?.optJSONObject("completude")?.let(CompletudeCredenciamento::de),
                     problema?.optString("codigo")?.takeIf { it.isNotBlank() },
                     problema?.optBoolean("aprovado") == true)

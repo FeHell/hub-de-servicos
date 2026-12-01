@@ -50,7 +50,19 @@ class ApiAutenticacaoTest {
                         assertEquals("anterior", corpo.getString("tentativa"))
                     }),
                 Caso("DELETE /api/v1/app/credenciamentos/STONE", 204, "", autenticado = true,
-                    cabecalhosEsperados = mapOf("x-credenciamento-id" to "formulario-local", "x-versao-credenciamento" to "3"))
+                    cabecalhosEsperados = mapOf("x-credenciamento-id" to "formulario-local", "x-versao-credenciamento" to "3")),
+                Caso("DELETE /api/v1/app/cartoes/card_12345678", 200, "[]", autenticado = true),
+                Caso("POST /api/v1/app/cartoes", 200, "[]", autenticado = true, validarCorpo = { corpo ->
+                    assertEquals("card", corpo.getString("type"))
+                    val card = corpo.getJSONObject("card")
+                    assertEquals("4111111111111111", card.getString("number"))
+                    assertEquals("Teste Titular", card.getString("holder_name"))
+                    assertEquals("32359813811", card.getString("holder_document"))
+                    assertEquals("11", card.getString("exp_month"))
+                    assertEquals("29", card.getString("exp_year"))
+                    assertEquals("123", card.getString("cvv"))
+                    assertEquals("Conecta Cheff", card.getString("label"))
+                })
             )
             val requisicoes = executor.submit {
                 for (caso in casos) {
@@ -109,6 +121,9 @@ class ApiAutenticacaoTest {
                 assertEquals(false, reenviado.podeReenviar)
                 api.excluirCredenciamento("jwt", provedor, RascunhoCredenciamento(
                     mapOf("modalidade" to "INDIVIDUAL"), versao = 3, id = "formulario-local"))
+                assertEquals(emptyList<CartaoSeguro>(), api.excluirCartao("jwt", "card_12345678"))
+                assertEquals(emptyList<CartaoSeguro>(), api.adicionarCartao("jwt", "4111 1111 1111 1111",
+                    "Teste Titular", "323.598.138-11", "11/29", "123", "Conecta Cheff"))
                 requisicoes.get(5, TimeUnit.SECONDS)
             } finally {
                 servidor.close()

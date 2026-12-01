@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private var ultimaTela: Tela? = null
     private var ultimaEtapa: Int? = null
+    private var formularioCartao: CartaoCreditoView? = null
     private var callbackVoltar: OnBackInvokedCallback? = null
     private var confirmacaoSaida: AlertDialog? = null
 
@@ -137,11 +138,18 @@ class MainActivity : Activity() {
         if (estado.tela == Tela.LOGIN || estado.tela == Tela.CADASTRO) localizacao.encerrarSessao()
         val anterior = ultimaTela
         val mudouTela = anterior != estado.tela
+        val atualizarFormularioCartao = estado.tela == Tela.CARTAO_CREDITO &&
+            anterior == Tela.CARTAO_CREDITO && formularioCartao != null
         val mudouEtapa = anterior == Tela.CREDENCIAMENTO && ultimaEtapa != estado.etapaCredenciamento
         ultimaEtapa = estado.etapaCredenciamento
         val animar = anterior != null && mudouTela && estado.tela != Tela.RESTAURAR
         ultimaTela = estado.tela
         atualizarBotaoVoltar(estado.tela)
+        if (atualizarFormularioCartao) {
+            formularioCartao?.atualizar(estado)
+            return
+        }
+        if (estado.tela != Tela.CARTAO_CREDITO) formularioCartao = null
         conteudo.removeAllViews()
         if (mudouTela || mudouEtapa) scroll.scrollTo(0, 0)
         when (estado.tela) {
@@ -164,7 +172,10 @@ class MainActivity : Activity() {
             }
             Tela.CARTAO_CREDITO -> {
                 conteudo.adicionar(marca())
-                conteudo.adicionar(CartaoCreditoView(this, estado, model::adicionarCartao, model::fecharCartaoCredito), 22)
+                val formulario = CartaoCreditoView(this, estado, model::adicionarCartao, model::excluirCartao,
+                    model::fecharCartaoCredito)
+                formularioCartao = formulario
+                conteudo.adicionar(formulario, 22)
             }
             Tela.PERFIL, Tela.CONFIRMACAO -> {
                 conteudo.adicionar(marca())

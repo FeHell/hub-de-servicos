@@ -4,6 +4,7 @@ import br.com.hubdeservicos.service.autenticacao.TokenJwt;
 import br.com.hubdeservicos.controller.app.AutenticacaoAppController;
 import br.com.hubdeservicos.controller.app.PerfilAppController;
 import br.com.hubdeservicos.controller.app.CredenciamentoController;
+import br.com.hubdeservicos.controller.app.CartoesAppController;
 import br.com.hubdeservicos.service.app.AutenticacaoAppService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -86,6 +87,11 @@ public class SegurancaWeb {
                                 AUTENTICACAO + "/navegador/renovar", AUTENTICACAO + "/navegador/logout")
                         .permitAll().requestMatchers(HttpMethod.GET, AUTENTICACAO + "/eu", AUTENTICACAO + "/permissoes")
                         .authenticated().requestMatchers(HttpMethod.POST, AUTENTICACAO + "/logout").authenticated()
+                        .requestMatchers(HttpMethod.GET, CartoesAppController.ROTA,
+                                CartoesAppController.ROTA + "/configuracao")
+                        .authenticated()
+                        .requestMatchers(HttpMethod.POST, CartoesAppController.ROTA).authenticated()
+                        .requestMatchers(HttpMethod.DELETE, CartoesAppController.ROTA + "/{idCartao}").authenticated()
                         .requestMatchers("/api/v1/admin/configuracoes/servicos/{servico}",
                                 "/api/v1/admin/credenciamentos/{id}/payload",
                                 "/api/v1/admin/credenciamentos/tentativas/{tentativa}/diagnostico")

@@ -2,6 +2,7 @@ package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.dto.cartao.CartoesTokenizacaoDTO.CartaoResumoDTO;
 import br.com.hubdeservicos.dto.cartao.CartoesTokenizacaoDTO.ConfiguracaoDTO;
+import br.com.hubdeservicos.dto.cartao.CartoesTokenizacaoDTO.AdicionarDTO;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.entity.cartao.CartaoPagarmeEntity;
 import br.com.hubdeservicos.entity.cartao.CarteiraCartaoPagarmeEntity;
@@ -12,17 +13,14 @@ import br.com.hubdeservicos.service.autenticacao.IdentidadeJwtVO;
 import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme;
 import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme.ContaVO;
 import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService;
 import br.com.hubdeservicos.service.administracao.PermissoesPlataformaService;
 import br.com.hubdeservicos.service.autenticacao.AutenticacaoService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -31,23 +29,26 @@ public class CartoesAppService {
     private final CarteiraCartaoPagarmeRepository carteiras;
     private final CartaoPagarmeRepository cartoes;
     private final ConfiguracoesExternasService configuracoes;
+    private final AmbienteServicosService ambientes;
     private final AutenticacaoPagarme autenticacao;
+    private final ClienteCartoesPagarme clientePagarme;
     private final PermissoesPlataformaService permissoes;
-    private final ObjectMapper json;
     private final AutenticacaoService appAutenticacao;
-    private final RestClient cliente = RestClient.builder().build();
 
     public CartoesAppService(UsuarioRepository usuarios, CarteiraCartaoPagarmeRepository carteiras,
             CartaoPagarmeRepository cartoes, ConfiguracoesExternasService configuracoes,
-            AutenticacaoPagarme autenticacao, PermissoesPlataformaService permissoes, ObjectMapper json,
+            AmbienteServicosService ambientes,
+            AutenticacaoPagarme autenticacao, ClienteCartoesPagarme clientePagarme,
+            PermissoesPlataformaService permissoes,
             AutenticacaoService appAutenticacao) {
         this.usuarios = usuarios;
         this.carteiras = carteiras;
         this.cartoes = cartoes;
         this.configuracoes = configuracoes;
+        this.ambientes = ambientes;
         this.autenticacao = autenticacao;
+        this.clientePagarme = clientePagarme;
         this.permissoes = permissoes;
-        this.json = json;
         this.appAutenticacao = appAutenticacao;
     }
 
@@ -65,38 +66,48 @@ public class CartoesAppService {
         return new ConfiguracaoDTO(stone.getAmbiente().name(), publicKey);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<CartaoResumoDTO> listar(IdentidadeJwtVO identidade) {
         UUID usuario = autorizar(identidade);
-        ContaVO conta = autenticacao.selecionarConta();
         var carteira = carteiras.findByIdUsuarioAndIdAplicacaoAndAmbiente(usuario,
-                identidade.getIdAplicacao(), conta.getAmbiente().name());
-        return carteira.map(item -> cartoes.findByIdCarteiraOrderByCriadoEm(item.getId()).stream()
+                identidade.getIdAplicacao(), ambientes.atual().name());
+        if (carteira.isEmpty()) {
+            return List.of();
+        }
+        return cartoes.findByIdCarteiraOrderByCriadoEm(carteira.get().getId()).stream()
                 .map(cartao -> new CartaoResumoDTO(cartao.getIdCartaoPagarme(), cartao.getBandeira(),
-                        cartao.getUltimosQuatro())).toList()).orElseGet(List::of);
+                        cartao.getUltimosQuatro()))
+                .toList();
     }
 
     @Transactional
-    public List<CartaoResumoDTO> adicionar(IdentidadeJwtVO identidade, String token) {
+    public List<CartaoResumoDTO> adicionar(IdentidadeJwtVO identidade, AdicionarDTO dados) {
         UUID usuario = autorizar(identidade);
-        if (token == null || !token.matches("token_[A-Za-z0-9_-]{8,200}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Token de cartão inválido.");
+        if (dados == null || dados.card() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe os dados do cartão.");
         }
         usuarios.bloquearPorId(usuario).orElseThrow();
         ContaVO conta = autenticacao.selecionarConta();
+        String tokenTemporario = clientePagarme.tokenizar(conta, dados.card());
         var carteira = localizarOuCriarCarteira(identidade, usuario, conta);
-        JsonNode card = criarCartao(conta, carteira.getIdCustomerPagarme(), token);
-        String idCartao = texto(card, "id");
-        String quatro = texto(card, "last_four_digits");
-        String bandeira = card.path("brand").asText("Cartão");
-        if (idCartao.isBlank() || !quatro.matches("[0-9]{4}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O provedor não confirmou o cartão.");
+        CartaoResumoDTO cartao = clientePagarme.criar(conta, carteira.getIdCustomerPagarme(), tokenTemporario);
+        salvarResumo(carteira.getId(), cartao);
+        return listar(identidade);
+    }
+
+    @Transactional
+    public List<CartaoResumoDTO> excluir(IdentidadeJwtVO identidade, String idCartao) {
+        UUID usuario = autorizar(identidade);
+        ContaVO conta = autenticacao.selecionarConta();
+        var carteira = carteiras.findByIdUsuarioAndIdAplicacaoAndAmbiente(usuario,
+                identidade.getIdAplicacao(), conta.getAmbiente().name())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cartão não encontrado."));
+        List<CartaoResumoDTO> atuais = clientePagarme.listar(conta, carteira.getIdCustomerPagarme());
+        boolean pertenceCarteira = atuais.stream().anyMatch(cartao -> cartao.id().equals(idCartao));
+        if (pertenceCarteira) {
+            clientePagarme.excluir(conta, carteira.getIdCustomerPagarme(), idCartao);
         }
-        if (!cartoes.existsByIdCarteiraAndIdCartaoPagarme(carteira.getId(), idCartao)) {
-            var cartao = new CartaoPagarmeEntity(UUID.randomUUID(), carteira.getId(), idCartao,
-                    bandeira.substring(0, Math.min(40, bandeira.length())), quatro);
-            cartoes.save(cartao);
-        }
+        cartoes.deleteByIdCarteiraAndIdCartaoPagarme(carteira.getId(), idCartao);
         return listar(identidade);
     }
 
@@ -112,34 +123,19 @@ public class CartoesAppService {
         } catch (java.security.NoSuchAlgorithmException erro) {
             throw new IllegalStateException("SHA-256 indisponível.", erro);
         }
-        JsonNode customer = chamar(conta, "POST", "customers", "{\"name\":\"Conta Empresa Hub\",\"code\":\"" + codigo + "\"}");
-        String customerId = texto(customer, "id");
-        if (customerId.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O provedor não confirmou a carteira.");
+        String corpoCustomer = "{\"name\":\"Conta Empresa Hub\",\"code\":\"" + codigo + "\"}";
+        String customerId = clientePagarme.criarCustomer(conta, corpoCustomer);
         var carteira = new CarteiraCartaoPagarmeEntity(UUID.randomUUID(), usuario,
                 identidade.getIdAplicacao(), conta.getAmbiente().name(), customerId);
         return carteiras.save(carteira);
     }
 
-    private JsonNode criarCartao(ContaVO conta, String customer, String token) {
-        return chamar(conta, "POST", "customers/" + customer + "/cards", "{\"token\":\"" + token + "\"}");
-    }
-
-    private JsonNode chamar(ContaVO conta, String metodo, String caminho, String corpo) {
-        // A chave pública/secreta seleciona sandbox ou produção no mesmo endpoint da V5.
-        String origem = "https://api.pagar.me/core/v5/";
-        try {
-            String resposta = cliente.method(org.springframework.http.HttpMethod.valueOf(metodo)).uri(origem + caminho)
-                    .headers(conta::aplicarAutenticacao).contentType(MediaType.APPLICATION_JSON).body(corpo)
-                    .retrieve().body(String.class);
-            return json.readTree(resposta == null ? "{}" : resposta);
-        } catch (Exception erro) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não foi possível concluir a operação com a operadora.");
+    private void salvarResumo(UUID idCarteira, CartaoResumoDTO remoto) {
+        if (!cartoes.existsByIdCarteiraAndIdCartaoPagarme(idCarteira, remoto.id())) {
+            var cartao = new CartaoPagarmeEntity(UUID.randomUUID(), idCarteira,
+                    remoto.id(), remoto.bandeira(), remoto.ultimosQuatro());
+            cartoes.save(cartao);
         }
-    }
-
-    private static String texto(JsonNode json, String campo) {
-        JsonNode valor = json.get(campo);
-        return valor == null || valor.isNull() ? "" : valor.asText();
     }
 
     private UUID autorizar(IdentidadeJwtVO identidade) {

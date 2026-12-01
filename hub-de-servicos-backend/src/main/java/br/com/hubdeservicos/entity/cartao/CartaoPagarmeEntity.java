@@ -39,4 +39,5 @@ public class CartaoPagarmeEntity {
     public String getIdCartaoPagarme() { return idCartaoPagarme; }
     public String getBandeira() { return bandeira; }
     public String getUltimosQuatro() { return ultimosQuatro; }
+    public UUID getIdCarteira() { return idCarteira; }
 }

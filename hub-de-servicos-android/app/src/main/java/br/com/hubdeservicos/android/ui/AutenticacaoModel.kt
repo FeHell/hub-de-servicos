@@ -7,7 +7,6 @@ import br.com.hubdeservicos.android.auth.CadastroUsuario
 import br.com.hubdeservicos.android.auth.CredenciamentoApi
 import br.com.hubdeservicos.android.auth.CartaoSeguro
 import br.com.hubdeservicos.android.auth.ConfiguracaoTokenizacao
-import br.com.hubdeservicos.android.auth.tokenizarCartaoPagarme
 import br.com.hubdeservicos.android.auth.ModalidadeCredenciamento
 import br.com.hubdeservicos.android.auth.ProvedorCredenciamento
 import br.com.hubdeservicos.android.auth.RascunhoCredenciamento
@@ -191,23 +190,30 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     fun abrirCartaoCredito() {
         if (estado.carregando || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
+        atualizar(estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = emptyList(), configuracaoCartoes = null,
+            carregando = false, mensagem = null, erro = null, erroPerfil = null))
         executar(cadastral = true) {
-            val perfil = consultarPerfil()
-            if (!perfil.papeis.contains(PapelUsuario.EMPRESA)) return@executar estado.copy(tela = Tela.HOME, perfil = perfil)
-            val dadosTokenizacao = sessao.autenticado { apiCredenciamento.configuracaoCartoes(it) }
             val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
-            estadoComPerfil(Tela.CARTAO_CREDITO, perfil).copy(configuracaoCartoes = dadosTokenizacao, cartoes = cartoes)
+            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false)
         }
     }
 
-    fun adicionarCartao(numero: String, titular: String, validade: String, cvv: String) {
+    fun adicionarCartao(numero: String, titular: String, documento: String, validade: String, cvv: String) {
         if (estado.carregando || estado.tela != Tela.CARTAO_CREDITO || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
-        val publicKey = estado.configuracaoCartoes?.publicKey ?: return
         executar(cadastral = true) {
-            val token = tokenizarCartaoPagarme(publicKey, numero, titular, validade, cvv)
-            val cartoes = sessao.autenticado { apiCredenciamento.adicionarCartao(it, token) }
+            val cartoes = sessao.autenticado { apiCredenciamento.adicionarCartao(it, numero, titular,
+                documento, validade, cvv, "Conecta Cheff") }
             estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false,
                 mensagem = R.string.cartao_sucesso, erro = null)
+        }
+    }
+
+    fun excluirCartao(idCartao: String) {
+        if (estado.carregando || estado.tela != Tela.CARTAO_CREDITO || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
+        executar(cadastral = true) {
+            val cartoes = sessao.autenticado { apiCredenciamento.excluirCartao(it, idCartao) }
+            estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, carregando = false,
+                mensagem = R.string.cartao_excluido, erro = null, erroPerfil = null)
         }
     }
 
@@ -461,6 +467,8 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
                 operacao()
             } catch (falha: FalhaApi) {
                 if (cadastral && falha.status == 401) Estado(Tela.LOGIN, erro = R.string.erro_sessao)
+                else if (anterior.tela == Tela.CARTAO_CREDITO && falha.mensagemPerfil != null)
+                    anterior.copy(erroPerfil = falha.mensagemPerfil)
                 else if (anterior.tela == Tela.CREDENCIAMENTO &&
                     falha.codigo == "CONFIRMAR_ALTERACAO_CREDENCIAMENTO") {
                     anterior.copy(confirmarAlteracaoAprovada = falha.aprovado)

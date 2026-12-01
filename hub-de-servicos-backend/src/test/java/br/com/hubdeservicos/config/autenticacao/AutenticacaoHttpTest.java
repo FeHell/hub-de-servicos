@@ -3,20 +3,26 @@ package br.com.hubdeservicos.config.autenticacao;
 import br.com.hubdeservicos.controller.autenticacao.AutenticacaoController;
 import br.com.hubdeservicos.controller.autenticacao.ChavesPublicasController;
 import br.com.hubdeservicos.controller.autenticacao.SessaoNavegadorController;
+import br.com.hubdeservicos.controller.app.CartoesAppController;
 import br.com.hubdeservicos.dto.autenticacao.TokensAutenticacaoBean;
 import br.com.hubdeservicos.exception.autenticacao.AutenticacaoNegadaException;
 import br.com.hubdeservicos.service.autenticacao.AutenticacaoService;
 import br.com.hubdeservicos.service.autenticacao.TokenJwt;
+import br.com.hubdeservicos.service.app.CartoesAppService;
 import br.com.hubdeservicos.service.autorizacao.AutorizacaoService;
+import br.com.hubdeservicos.service.autenticacao.IdentidadeJwtVO;
 import jakarta.servlet.http.Cookie;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,6 +37,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -40,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = { AutenticacaoController.class, ChavesPublicasController.class,
-        SessaoNavegadorController.class }, excludeAutoConfiguration = UserDetailsServiceAutoConfiguration.class, properties = "hub.autenticacao.cookie-seguro=true")
+        SessaoNavegadorController.class, CartoesAppController.class }, excludeAutoConfiguration = UserDetailsServiceAutoConfiguration.class, properties = "hub.autenticacao.cookie-seguro=true")
 @Import({ SegurancaWeb.class, TokenJwt.class, ConfiguracaoAutenticacao.Componentes.class })
 @ActiveProfiles("local")
 class AutenticacaoHttpTest {
@@ -58,6 +65,12 @@ class AutenticacaoHttpTest {
     @MockBean
     private AutorizacaoService autorizacao;
 
+    @MockBean
+    private CartoesAppService cartoes;
+
+    @SpyBean
+    private TokenJwt jwt;
+
     @Autowired
     private MockMvc mvc;
 
@@ -70,6 +83,22 @@ class AutenticacaoHttpTest {
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
         mvc.perform(post(BASE + "/logout")).andExpect(status().isUnauthorized());
         mvc.perform(get(BASE + "/permissoes")).andExpect(status().isUnauthorized());
+        mvc.perform(post(CartoesAppController.ROTA).contentType(MediaType.APPLICATION_JSON)
+                .content("{}" )).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void autenticacaoPermiteQuePostDeCartaoAlcanceOController() throws Exception {
+        var identidade = new IdentidadeJwtVO(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "hub-de-servicos-app");
+        doReturn(identidade).when(jwt).validar("token-de-teste");
+        when(cartoes.adicionar(any(), any())).thenReturn(List.of());
+
+        mvc.perform(post(CartoesAppController.ROTA).header(HttpHeaders.AUTHORIZATION, "Bearer token-de-teste")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"card\",\"card\":{\"number\":\"4111111111111111\",\"holder_name\":\"Teste\",\"holder_document\":\"12345678901\",\"exp_month\":\"12\",\"exp_year\":\"28\",\"cvv\":\"123\",\"label\":\"Teste\"}}"))
+                .andExpect(status().isOk());
+
+        verify(cartoes).adicionar(any(), any());
     }
 
     @Test
