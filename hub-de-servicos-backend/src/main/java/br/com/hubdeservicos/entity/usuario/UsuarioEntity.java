@@ -51,9 +51,6 @@ public class UsuarioEntity {
     @Column(name = "telefone", length = 16)
     private String telefone;
 
-    @Column(name = "telefone_verificado_em")
-    private Instant telefoneVerificadoEm;
-
     @Column(name = "valor_hora", precision = 12, scale = 2)
     private BigDecimal valorHora;
 
@@ -112,10 +109,6 @@ public class UsuarioEntity {
         return telefone;
     }
 
-    public Instant getTelefoneVerificadoEm() {
-        return telefoneVerificadoEm;
-    }
-
     public BigDecimal getValorHora() {
         return valorHora;
     }
@@ -155,15 +148,7 @@ public class UsuarioEntity {
     public void atualizarTelefone(String telefone) {
         if (!Objects.equals(this.telefone, telefone)) {
             this.telefone = telefone;
-            this.telefoneVerificadoEm = null;
         }
-    }
-
-    public void verificarTelefone(String telefone, Instant agora) {
-        if (telefone == null || !telefone.equals(this.telefone)) {
-            throw new IllegalArgumentException("O número do desafio difere do telefone atual.");
-        }
-        this.telefoneVerificadoEm = Objects.requireNonNull(agora);
     }
 
     public void atualizar(String login, String email, StatusUsuario status) {

@@ -5,143 +5,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 
 import br.com.hubdeservicos.common.StatusCadastro;
-import br.com.hubdeservicos.entity.configuracao.ConfiguracaoSistemaEntity;
-
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
 public final class ContratosConfiguracao {
 
     private ContratosConfiguracao() {
-    }
-
-    @Schema(name = "ConfiguracaoInfo")
-    public static final class ConfiguracaoInfoBean {
-        private String chave;
-
-        private String valor;
-
-        private String descricao;
-
-        private String tipo;
-
-        private StatusCadastro status;
-
-        private Instant dataCriacao;
-
-        private Instant dataAtualizacao;
-
-        public ConfiguracaoInfoBean() {
-        }
-
-        public String getChave() {
-            return chave;
-        }
-
-        public void setChave(String chave) {
-            this.chave = chave;
-        }
-
-        public String getValor() {
-            return valor;
-        }
-
-        public void setValor(String valor) {
-            this.valor = valor;
-        }
-
-        public String getDescricao() {
-            return descricao;
-        }
-
-        public void setDescricao(String descricao) {
-            this.descricao = descricao;
-        }
-
-        public String getTipo() {
-            return tipo;
-        }
-
-        public void setTipo(String tipo) {
-            this.tipo = tipo;
-        }
-
-        public StatusCadastro getStatus() {
-            return status;
-        }
-
-        public void setStatus(StatusCadastro status) {
-            this.status = status;
-        }
-
-        public Instant getDataCriacao() {
-            return dataCriacao;
-        }
-
-        public void setDataCriacao(Instant dataCriacao) {
-            this.dataCriacao = dataCriacao;
-        }
-
-        public Instant getDataAtualizacao() {
-            return dataAtualizacao;
-        }
-
-        public void setDataAtualizacao(Instant dataAtualizacao) {
-            this.dataAtualizacao = dataAtualizacao;
-        }
-
-        @Override
-        public boolean equals(Object objeto) {
-            if (this == objeto) {
-                return true;
-            }
-            if (!(objeto instanceof ConfiguracaoInfoBean outro)) {
-                return false;
-            }
-            return Objects.equals(chave, outro.chave) && Objects.equals(valor, outro.valor)
-                    && Objects.equals(descricao, outro.descricao) && Objects.equals(tipo, outro.tipo)
-                    && Objects.equals(status, outro.status) && Objects.equals(dataCriacao, outro.dataCriacao)
-                    && Objects.equals(dataAtualizacao, outro.dataAtualizacao);
-        }
-
-        @Override
-        public int hashCode() {
-            int resultado = 0;
-            resultado = 31 * resultado + Objects.hashCode(chave);
-            resultado = 31 * resultado + Objects.hashCode(valor);
-            resultado = 31 * resultado + Objects.hashCode(descricao);
-            resultado = 31 * resultado + Objects.hashCode(tipo);
-            resultado = 31 * resultado + Objects.hashCode(status);
-            resultado = 31 * resultado + Objects.hashCode(dataCriacao);
-            resultado = 31 * resultado + Objects.hashCode(dataAtualizacao);
-            return resultado;
-        }
-
-        @Override
-        public String toString() {
-            return "ConfiguracaoInfo[" + "chave=" + chave + ", valor=" + valor + ", descricao=" + descricao + ", tipo="
-                    + tipo + ", status=" + status + ", dataCriacao=" + dataCriacao + ", dataAtualizacao="
-                    + dataAtualizacao + "]";
-        }
-
-        public static ConfiguracaoInfoBean de(ConfiguracaoSistemaEntity configuracao) {
-            ConfiguracaoInfoBean configuracaoInfoPreparado = new ConfiguracaoInfoBean();
-            configuracaoInfoPreparado.setChave(configuracao.getChave());
-            configuracaoInfoPreparado.setValor(configuracao.getValor());
-            configuracaoInfoPreparado.setDescricao(configuracao.getDescricao());
-            configuracaoInfoPreparado.setTipo(configuracao.getTipo());
-            configuracaoInfoPreparado.setStatus(configuracao.getStatus());
-            configuracaoInfoPreparado.setDataCriacao(configuracao.getDataCriacao());
-            configuracaoInfoPreparado.setDataAtualizacao(configuracao.getDataAtualizacao());
-            return configuracaoInfoPreparado;
-        }
     }
 
     @Schema(name = "ModoDesenvolvimento")
@@ -181,47 +56,6 @@ public final class ContratosConfiguracao {
         @Override
         public String toString() {
             return "ModoDesenvolvimento[" + "devMode=" + devMode + "]";
-        }
-    }
-
-    @Schema(name = "AlterarProvedorSms")
-    public static final class AlterarProvedorSmsBean {
-        @NotBlank
-        @Size(max = 100)
-        private String codigo;
-
-        public AlterarProvedorSmsBean() {
-        }
-
-        public String getCodigo() {
-            return codigo;
-        }
-
-        public void setCodigo(String codigo) {
-            this.codigo = codigo;
-        }
-
-        @Override
-        public boolean equals(Object objeto) {
-            if (this == objeto) {
-                return true;
-            }
-            if (!(objeto instanceof AlterarProvedorSmsBean outro)) {
-                return false;
-            }
-            return Objects.equals(codigo, outro.codigo);
-        }
-
-        @Override
-        public int hashCode() {
-            int resultado = 0;
-            resultado = 31 * resultado + Objects.hashCode(codigo);
-            return resultado;
-        }
-
-        @Override
-        public String toString() {
-            return "AlterarProvedorSms[" + "codigo=" + codigo + "]";
         }
     }
 

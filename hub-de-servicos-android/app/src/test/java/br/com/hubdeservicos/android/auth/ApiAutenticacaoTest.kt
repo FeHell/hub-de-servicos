@@ -156,12 +156,7 @@ class ApiAutenticacaoTest {
         val atualizado = sessao.autenticado { api.atualizarCadastro(it, "Ana Teste", telefone) }
         assertEquals("Ana Teste", atualizado.nome)
         assertEquals("+55" + telefone, atualizado.telefone)
-        assertEquals(SituacaoTelefone.PENDENTE, atualizado.situacaoTelefone)
-        assertEquals(listOf("CONFIRMACAO_TELEFONE"), atualizado.pendencias)
-        assertEquals(409, assertThrows(FalhaApi::class.java) {
-            sessao.autenticado { api.confirmarTelefone(it, UUID.randomUUID().toString(), "000000") }
-        }.status)
-        assertEquals(SituacaoTelefone.PENDENTE, sessao.autenticado(::perfil).situacaoTelefone)
+        assertEquals(emptyList<String>(), atualizado.pendencias)
         sessao.autenticado { api.selecionarPapel(it, PapelUsuario.EMPRESA, true) }
         val perfis = sessao.autenticado { api.selecionarPapel(it, PapelUsuario.TRABALHADOR, true) }
         assertEquals(setOf(PapelUsuario.EMPRESA, PapelUsuario.TRABALHADOR), perfis.papeis)

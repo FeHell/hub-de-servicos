@@ -2,11 +2,7 @@ package br.com.hubdeservicos.controller.app;
 
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.AtualizarCadastroBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.CadastroBean;
-import br.com.hubdeservicos.dto.app.ContratosPerfilApp.ConfirmarTelefoneBean;
-import br.com.hubdeservicos.dto.app.ContratosPerfilApp.DesafioBean;
-import br.com.hubdeservicos.dto.app.ContratosPerfilApp.IniciarConfirmacaoBean;
 import br.com.hubdeservicos.service.app.AutenticacaoAppService;
-import br.com.hubdeservicos.service.app.ConfirmacaoTelefoneService;
 import br.com.hubdeservicos.service.app.PerfilAppService;
 import br.com.hubdeservicos.service.autenticacao.AutenticacaoService;
 import br.com.hubdeservicos.service.autenticacao.IdentidadeJwtVO;
@@ -44,13 +40,9 @@ public class PerfilAppController {
 
     private final AutenticacaoService autenticacao;
     private final PerfilAppService perfil;
-    private final ConfirmacaoTelefoneService confirmacao;
-
-    public PerfilAppController(AutenticacaoService autenticacao, PerfilAppService perfil,
-            ConfirmacaoTelefoneService confirmacao) {
+    public PerfilAppController(AutenticacaoService autenticacao, PerfilAppService perfil) {
         this.autenticacao = autenticacao;
         this.perfil = perfil;
-        this.confirmacao = confirmacao;
     }
 
     @GetMapping
@@ -88,23 +80,6 @@ public class PerfilAppController {
     public ResponseEntity<CadastroBean> selecionarMunicipio(@AuthenticationPrincipal IdentidadeJwtVO identidade,
             @Valid @RequestBody SelecionarMunicipioBean dados) {
         return resposta(perfil.selecionarMunicipio(usuario(identidade), dados.getCodigoIbge()));
-    }
-
-    @PostMapping("/telefone/confirmacao")
-    public ResponseEntity<DesafioBean> iniciar(@AuthenticationPrincipal IdentidadeJwtVO identidade,
-            @Valid @RequestBody IniciarConfirmacaoBean dados) {
-        return resposta(confirmacao.enviar(usuario(identidade), dados.getTelefone()));
-    }
-
-    @PostMapping("/telefone/confirmacao/reenviar")
-    public ResponseEntity<DesafioBean> reenviar(@AuthenticationPrincipal IdentidadeJwtVO identidade) {
-        return resposta(confirmacao.enviar(usuario(identidade), null));
-    }
-
-    @PostMapping("/telefone/confirmacao/validar")
-    public ResponseEntity<CadastroBean> confirmar(@AuthenticationPrincipal IdentidadeJwtVO identidade,
-            @Valid @RequestBody ConfirmarTelefoneBean dados) {
-        return resposta(confirmacao.confirmar(usuario(identidade), dados));
     }
 
     private UUID usuario(IdentidadeJwtVO identidade) {

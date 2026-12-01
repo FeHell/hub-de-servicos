@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="1-remover-fluxo-sms" author="sistema">
+        <sql>
+            DELETE FROM configuracao_sistema
+             WHERE chave = 'SMS_PROVEDOR_ATIVO'
+                OR servico = 'INFOBIP';
+        </sql>
+        <sql>DROP TABLE IF EXISTS usuario_desafio_telefone;</sql>
+        <sql>
+            ALTER TABLE usuario DROP CONSTRAINT IF EXISTS ck_usuario_telefone_verificado;
+            ALTER TABLE usuario DROP COLUMN IF EXISTS telefone_verificado_em;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

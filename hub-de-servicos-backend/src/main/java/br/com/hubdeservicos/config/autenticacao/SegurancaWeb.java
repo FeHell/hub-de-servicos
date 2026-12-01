@@ -66,9 +66,7 @@ public class SegurancaWeb {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, PerfilAppController.ROTA + PerfilAppController.MUNICIPIOS)
                         .authenticated()
-                        .requestMatchers(PerfilAppController.ROTA, PerfilAppController.ROTA + "/telefone/confirmacao",
-                                PerfilAppController.ROTA + "/telefone/confirmacao/reenviar",
-                                PerfilAppController.ROTA + "/telefone/confirmacao/validar")
+                        .requestMatchers(PerfilAppController.ROTA)
                         .authenticated()
                         .requestMatchers(CredenciamentoController.ROTA + "/{provedor}",
                                 CredenciamentoController.ROTA + "/{provedor}/completude",

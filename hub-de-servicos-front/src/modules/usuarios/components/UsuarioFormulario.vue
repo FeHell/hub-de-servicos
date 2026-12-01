@@ -4,7 +4,6 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
 import CampoSelecao from '@/components/ui/CampoSelecao.vue'
-import IconeBase from '@/components/ui/IconeBase.vue'
 import CampoTexto from '@/components/ui/CampoTexto.vue'
 import DialogoBase from '@/components/ui/DialogoBase.vue'
 import SelecaoPermissoesPlataforma from './SelecaoPermissoesPlataforma.vue'
@@ -22,16 +21,7 @@ const email = ref(props.usuario?.email ?? '')
 const status = ref<StatusUsuario>(props.usuario?.status ?? 'ATIVO')
 const senha = ref('')
 const telefone = ref(mascararTelefone(props.usuario?.telefone ?? ''))
-const situacaoTelefone = ref(props.usuario?.situacaoTelefone)
 const erroTelefone = ref('')
-const iconesTelefone = {
-  NAO_INFORMADO: 'telefoneAusente',
-  PENDENTE: 'relogio',
-  VERIFICADO: 'check',
-} as const
-const rotuloTelefone = computed(() =>
-  situacaoTelefone.value ? traduzirEnum('situacaoTelefone', situacaoTelefone.value) : '',
-)
 function editarTelefone(valor: string) {
   telefone.value = mascararTelefone(valor)
   erroTelefone.value = ''
@@ -79,7 +69,6 @@ function preencherUsuario(usuario: Usuario) {
   status.value = usuario.status
   senha.value = ''
   telefone.value = mascararTelefone(usuario.telefone ?? '')
-  situacaoTelefone.value = usuario.situacaoTelefone
   permissoes.value = [...usuario.permissoesPlataforma]
   original.value = campos.value
 }
@@ -223,16 +212,8 @@ async function salvar() {
         maxlength="32"
         placeholder="(34) 99999-9999"
         :disabled="salvando"
-        :descricao="rotuloTelefone ? 'estado-telefone' : undefined"
         @update:model-value="editarTelefone"
-      >
-        <template v-if="situacaoTelefone" #acao>
-          <span id="estado-telefone" class="telefone-status" :title="rotuloTelefone">
-            <IconeBase :nome="iconesTelefone[situacaoTelefone]" :tamanho="18" />
-            <span class="somente-leitor">{{ rotuloTelefone }}</span>
-          </span>
-        </template>
-      </CampoTexto>
+      />
       <CampoSelecao
         id="usuario-form-status"
         v-model="status"
@@ -299,11 +280,6 @@ async function salvar() {
 }
 .formulario__erro {
   color: var(--cor-erro);
-}
-.telefone-status {
-  display: inline-flex;
-  align-items: center;
-  color: var(--cor-texto-secundario);
 }
 .tipo-acesso {
   display: grid;

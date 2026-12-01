@@ -12,7 +12,6 @@ import br.com.hubdeservicos.android.auth.ProvedorCredenciamento
 import br.com.hubdeservicos.android.auth.RascunhoCredenciamento
 import br.com.hubdeservicos.android.auth.RecebedorCredenciamento
 import br.com.hubdeservicos.android.auth.SituacaoRecebedor
-import br.com.hubdeservicos.android.auth.DesafioTelefone
 import br.com.hubdeservicos.android.auth.PerfilApi
 import br.com.hubdeservicos.android.auth.Municipio
 import br.com.hubdeservicos.android.auth.PapelUsuario
@@ -27,7 +26,7 @@ import java.util.concurrent.Executors
 import org.json.JSONException
 
 enum class Tela(internal val papelNecessario: PapelUsuario? = null) {
-    RESTAURAR, LOGIN, CADASTRO, HOME, PERFIL, CONFIRMACAO,
+    RESTAURAR, LOGIN, CADASTRO, HOME, PERFIL,
     CREDENCIAMENTO(PapelUsuario.TRABALHADOR), CARTAO_CREDITO(PapelUsuario.EMPRESA)
 }
 
@@ -43,7 +42,6 @@ data class Estado(
     val nome: String = "",
     val telefone: String = "",
     val remuneracao: Remuneracao? = null,
-    val desafio: DesafioTelefone? = null,
     val credenciamento: RascunhoCredenciamento? = null,
     val recebedor: RecebedorCredenciamento? = null,
     val novoCredenciamento: Boolean = true,
@@ -108,7 +106,6 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             Tela.CADASTRO -> mudarTela(Tela.LOGIN)
             Tela.PERFIL -> voltarHome()
             Tela.CARTAO_CREDITO -> fecharCartaoCredito()
-            Tela.CONFIRMACAO -> corrigirTelefone()
             Tela.CREDENCIAMENTO -> {
                 if (!estado.carregando) {
                     if (estado.etapaCredenciamento == 0) fecharCredenciamento()
@@ -382,49 +379,9 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         estadoComPerfil(Tela.HOME, consultarPerfil())
     }
 
-    fun corrigirTelefone() {
-        if (!estado.carregando) atualizar(estado.copy(tela = Tela.PERFIL, desafio = null, erroPerfil = null,
-            erro = null, mensagem = null))
-    }
-
     fun salvarPerfil() = executar(cadastral = true) {
         val atual = salvarDados()
         estadoComPerfil(Tela.PERFIL, atual).copy(mensagem = R.string.perfil_salvo)
-    }
-
-    fun iniciarConfirmacao() = executar(cadastral = true) {
-        try {
-            val resultado = sessao.autenticado { apiPerfil.iniciarConfirmacao(it, estado.telefone.trim()) }
-            estadoComPerfil(Tela.CONFIRMACAO, resultado.cadastro)
-                .copy(desafio = resultado, nome = estado.nome, remuneracao = estado.remuneracao)
-        } catch (falha: FalhaApi) {
-            if (falha.status != 502) throw falha
-            // O backend pode ter persistido o novo telefone antes da falha do provedor.
-            val atual = try {
-                consultarPerfil()
-            } catch (consulta: FalhaApi) {
-                if (consulta.status == 401) throw consulta
-                null
-            } catch (_: IOException) {
-                null
-            } catch (_: JSONException) {
-                null
-            }
-            estado.copy(carregando = false, perfil = atual, erroPerfil = falha.mensagemPerfil,
-                erro = if (falha.mensagemPerfil == null) R.string.erro_servico else null)
-        }
-    }
-
-    fun reenviar() = executar(cadastral = true) {
-        val resultado = sessao.autenticado(apiPerfil::reenviarConfirmacao)
-        estadoComPerfil(Tela.CONFIRMACAO, resultado.cadastro).copy(desafio = resultado, nome = estado.nome, remuneracao = estado.remuneracao)
-    }
-
-    fun confirmar(codigo: String) = executar(cadastral = true) {
-        val id = requireNotNull(estado.desafio).id
-        val atual = sessao.autenticado { apiPerfil.confirmarTelefone(it, id, codigo) }
-        estadoComPerfil(Tela.PERFIL, atual).copy(mensagem = R.string.telefone_confirmado, nome = estado.nome,
-            remuneracao = estado.remuneracao)
     }
 
     private fun consultarPerfil() = sessao.autenticado(apiPerfil::consultarCadastro)

@@ -20,14 +20,6 @@ export const rotulosEnum = {
     APLICACAO: 'Administrador de aplicação',
     USUARIO: 'Usuário',
   },
-  provedorSms: {
-    INFOBIP: 'Infobip',
-  },
-  situacaoTelefone: {
-    NAO_INFORMADO: 'Não informado',
-    PENDENTE: 'Pendente de confirmação',
-    VERIFICADO: 'Verificado',
-  },
   modalidadeCredenciamento: {
     INDIVIDUAL: 'Pessoa Física',
     CORPORATION: 'Pessoa Jurídica',

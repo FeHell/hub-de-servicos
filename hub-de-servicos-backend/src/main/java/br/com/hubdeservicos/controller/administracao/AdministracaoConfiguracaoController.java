@@ -1,18 +1,7 @@
 package br.com.hubdeservicos.controller.administracao;
 
-import br.com.hubdeservicos.service.administracao.AdministracaoConfiguracaoService;
-import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.AlterarProvedorSmsBean;
-import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ConfiguracaoInfoBean;
-import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.AtualizarServicoBean;
-import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ServicoInfoBean;
-import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ModoDesenvolvimentoBean;
-import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
-import br.com.hubdeservicos.service.sms.SmsProviderResolver.ProvedorSmsBean;
-
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import java.util.List;
+
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +10,15 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.AtualizarServicoBean;
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ModoDesenvolvimentoBean;
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ServicoInfoBean;
+import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
+import br.com.hubdeservicos.service.administracao.AdministracaoConfiguracaoService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/admin/configuracoes")
@@ -32,26 +30,6 @@ public class AdministracaoConfiguracaoController {
 
     public AdministracaoConfiguracaoController(AdministracaoConfiguracaoService administracao) {
         this.administracao = administracao;
-    }
-
-    @GetMapping
-    public List<ConfiguracaoInfoBean> listarConfiguracoes() {
-        return administracao.listarConfiguracoes();
-    }
-
-    @GetMapping("/sms/provedores")
-    public List<ProvedorSmsBean> listarProvedoresSms() {
-        return administracao.listarProvedoresSms();
-    }
-
-    @GetMapping("/sms/provedor-ativo")
-    public ConfiguracaoInfoBean consultarProvedorSms() {
-        return administracao.consultarProvedorSms();
-    }
-
-    @PutMapping("/sms/provedor-ativo")
-    public ConfiguracaoInfoBean alterarProvedorSms(@Valid @RequestBody AlterarProvedorSmsBean dados) {
-        return administracao.alterarProvedorSms(dados.getCodigo());
     }
 
     @GetMapping("/dev-mode")

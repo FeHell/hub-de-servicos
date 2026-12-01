@@ -143,38 +143,19 @@ O catálogo reutiliza a tabela `permissao`. O campo `nome_plataforma` identifica
 
 A classificação de visitante ou analista fica disponível na sessão. A autorização das operações administrativas continua exigindo `PLATAFORMA_ADMINISTRAR`. As concessões de perfis antigos da aplicação reservada permanecem no histórico, e o backend consulta as atribuições diretas para decidir o acesso à plataforma.
 
-## Envio de SMS
+## Configuração de serviços externos
 
-Os módulos internos usam `SmsService.send(SmsSendRequest)`. O serviço lê a configuração ativa `SMS_PROVEDOR_ATIVO` do banco a cada solicitação. O `SmsProviderResolver` reúne os beans `SmsProvider` por código único e escolhe o delegate. O resultado informa aceitação pelo provedor, identificador externo quando houver e código de erro quando aplicável. O serviço não oferece um endpoint HTTP de envio. Evite reenviar automaticamente após timeout, pois o provedor pode ter aceitado a solicitação antes de a conexão falhar.
+As credenciais externas são configuradas em **Configurações → Sistema**. O painel administrativo mantém o ambiente global DEV/PROD e os dados da Stone/Pagar.me. A chave mestra `HUB_CONFIGURACAO_CHAVE_MESTRA` deve ter 32 bytes aleatórios codificados em Base64, permanecer estável entre reinicializações e réplicas do mesmo ambiente e ser mantida fora do repositório e do banco. Credenciais sensíveis são protegidas com AES-256-GCM; a auditoria guarda somente o serviço, a configuração, o operador e a aplicação.
 
-O changeset `2-configuracao-sms-infobip` troca a seleção de TextBee para Infobip no registro existente. As alterações administrativas registram operador, aplicação e valores anterior e novo na tabela `auditoria`.
-
-### Configurar a Infobip e a Stone
-
-1. Provisionar `HUB_CONFIGURACAO_CHAVE_MESTRA` com 32 bytes aleatórios codificados em Base64. Em desenvolvimento, **Run Configurations → Environment** no Eclipse aceita essa variável. Gere o valor em um terminal privado com `openssl rand -base64 32` e mantenha uma cópia segura fora do repositório e do banco. Use a mesma chave mestra entre reinicializações e réplicas do mesmo ambiente. A troca isolada da chave impede a leitura dos registros já protegidos.
-2. Iniciar a versão atual com o Liquibase habilitado. A migration `3-configuracoes-servicos-externos` cria os metadados com valores vazios em `configuracao_sistema`. Ela preserva a seleção `SMS_PROVEDOR_ATIVO`. O rollback é bloqueado depois que houver valores cadastrados para os serviços.
-3. No painel **Configurações → Sistema**, cadastrar a API Key e a origem HTTPS da conta Infobip, no formato `https://<conta>.api.infobip.com`. Informe a origem sem caminho, consulta ou fragmento. As antigas variáveis `INFOBIP_API_KEY` e `INFOBIP_BASE_URL` deixam de alimentar o envio. Cadastre ambas no painel ao implantar a versão atual.
-4. Manter `INFOBIP_SMS_SENDER` no ambiente quando a conta exigir um remetente explícito. O perfil `local` preserva o padrão `InfoSMS`. A Stone é cadastrada no painel e fica disponível para configuração futura.
-
-As API Keys usam AES-256-GCM com nonce aleatório a cada gravação. O serviço e a chave de configuração fazem parte dos dados autenticados. O banco guarda só o valor cifrado para campos sensíveis. A URL é armazenada como texto. Cada envio resolve o provedor ativo e lê as configurações atuais. Campo secreto vazio preserva o valor anterior e salvar o formulário não chama provedores externos. A auditoria armazena apenas serviço, identificador da configuração, operador e aplicação.
-
-Para confirmar envio real, solicite um código com um destinatário autorizado e confirme o recebimento no aparelho. O `messageId` referencia a aceitação da solicitação pela Infobip. A entrega pode ser verificada no aparelho ou pelo relatório da conta. [Guia oficial da Infobip](https://www.infobip.com/docs/developer-resources/quickstart).
-
-### Administração
-
-A tela **Configurações → Sistema** usa as rotas abaixo. A autorização exige `PLATAFORMA_ADMINISTRAR` na aplicação reservada.
+A autorização das rotas exige `PLATAFORMA_ADMINISTRAR` na aplicação reservada.
 
 | Método e rota | Resultado |
 | --- | --- |
-| `GET /api/v1/admin/configuracoes` | Lista a configuração da seleção de SMS. |
-| `GET /api/v1/admin/configuracoes/sms/provedores` | Lista os provedores de SMS registrados. |
-| `GET /api/v1/admin/configuracoes/sms/provedor-ativo` | Lê a configuração de seleção de SMS. |
-| `PUT /api/v1/admin/configuracoes/sms/provedor-ativo` | Persiste a seleção de SMS. |
+| `GET /api/v1/admin/configuracoes/dev-mode` | Consulta o ambiente ativo. |
+| `PUT /api/v1/admin/configuracoes/dev-mode` | Atualiza o ambiente global DEV/PROD. |
 | `GET /api/v1/admin/configuracoes/servicos` | Lista serviços e metadados de configuração. |
-| `GET /api/v1/admin/configuracoes/servicos/{servico}` | Lê os valores do serviço solicitado, incluindo a API Key descriptografada quando cadastrada. A resposta usa `Cache-Control: no-store`. |
-| `PUT /api/v1/admin/configuracoes/servicos/{servico}` | Atualiza as configurações submetidas no objeto `valores`. A resposta indica credenciais cadastradas, sem expor seus valores. |
-
-O painel carrega o detalhe de cada serviço e exibe as API Keys em campos selecionáveis. A visualização integral está disponível aos administradores autorizados durante a sessão.
+| `GET /api/v1/admin/configuracoes/servicos/{servico}` | Consulta configurações do serviço. A resposta usa `Cache-Control: no-store`. |
+| `PUT /api/v1/admin/configuracoes/servicos/{servico}` | Atualiza os valores enviados no objeto `valores`. Campos secretos vazios preservam os valores existentes. |
 
 ## Cadastro e sessão do aplicativo
 
@@ -198,17 +179,12 @@ As rotas sob `/api/v1/app/perfil` exigem o Bearer da aplicação móvel e operam
 
 | Método e rota relativa | Corpo | Retorno |
 | --- | --- | --- |
-| GET `/` | — | `id`, `email`, `nome`, `telefone`, `situacaoTelefone`, `pendencias` |
+| GET `/` | — | `id`, `email`, `nome`, `telefone`, `pendencias` |
 | PUT `/` | `nome` e/ou `telefone` | Cadastro atualizado. Campo omitido ou nulo preserva o valor e texto vazio limpa o campo. |
-| POST `/telefone/confirmacao` | `telefone` | `idDesafio`, `telefoneMascarado`, `expiraEm` e `cadastro` após aceitação pelo provedor |
-| POST `/telefone/confirmacao/reenviar` | — | Novo desafio para o número atual |
-| POST `/telefone/confirmacao/validar` | `idDesafio`, `codigo` | Cadastro com telefone verificado após a validação |
 
-O telefone brasileiro é normalizado para `+55` seguido de DDD e número. A restrição `uk_usuario_telefone` também vale para números pendentes. Somente a confirmação de um desafio enviado para o número atual preenche `telefone_verificado_em`. Alterar ou remover o número invalida os desafios e limpa a data. O cadastro progressivo indica as pendências de nome, telefone e confirmação de telefone, sem condicionar o login.
+O telefone é opcional e não requer confirmação por SMS. Quando informado, o telefone brasileiro é normalizado para `+55` seguido de DDD e número; a restrição `uk_usuario_telefone` impede duplicidade. As pendências do cadastro progressivo incluem nome e telefone quando esses dados ainda não foram informados, sem condicionar o login.
 
-O código de seis dígitos expira em cinco minutos e tem cinco tentativas por desafio. O intervalo de envio é de 60 segundos por usuário e por número. Cada um tem cota de cinco solicitações por janela de 24 horas, inclusive quando o provedor falha. O banco guarda o hash BCrypt. A chamada ao gateway usa o `SmsService`; erros do provedor retornam mensagem genérica. O código não faz parte da resposta.
-
-Os endpoints administrativos de criação e edição aceitam `telefone` opcional e retornam `situacaoTelefone`. Enviar texto vazio na edição remove o telefone. O painel só lê a situação de verificação. Os códigos `PLATAFORMA_EMPRESA` e `PLATAFORMA_TRABALHADOR` são concessões independentes no catálogo existente e não equivalem à aprovação documental.
+Os endpoints administrativos de criação e edição aceitam `telefone` opcional. Enviar texto vazio na edição remove o telefone. Os códigos `PLATAFORMA_EMPRESA` e `PLATAFORMA_TRABALHADOR` são concessões independentes no catálogo existente e não equivalem à aprovação documental.
 
 ## Testes
 

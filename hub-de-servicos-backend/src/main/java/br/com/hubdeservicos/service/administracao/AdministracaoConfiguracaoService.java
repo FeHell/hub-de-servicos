@@ -1,7 +1,6 @@
 package br.com.hubdeservicos.service.administracao;
 
 import br.com.hubdeservicos.common.StatusCadastro;
-import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ConfiguracaoInfoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ServicoInfoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ModoDesenvolvimentoBean;
 import br.com.hubdeservicos.service.configuracao.AmbienteServicosService;
@@ -9,8 +8,6 @@ import static br.com.hubdeservicos.service.configuracao.AmbienteServicosService.
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
 import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService;
 import br.com.hubdeservicos.repository.configuracao.ConfiguracaoSistemaRepository;
-import br.com.hubdeservicos.service.sms.SmsProviderResolver;
-import br.com.hubdeservicos.service.sms.SmsProviderResolver.ProvedorSmsBean;
 
 import java.time.Clock;
 import java.util.Arrays;
@@ -22,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import static br.com.hubdeservicos.entity.configuracao.ConfiguracaoSistemaEntity.SMS_PROVEDOR_ATIVO;
 
 @Service
 @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
@@ -30,50 +26,16 @@ import static br.com.hubdeservicos.entity.configuracao.ConfiguracaoSistemaEntity
 public class AdministracaoConfiguracaoService {
 
     private final ConfiguracaoSistemaRepository configuracoes;
-    private final SmsProviderResolver provedores;
     private final RegistroAdministrativo registro;
     private final Clock relogio;
     private final ConfiguracoesExternasService externas;
 
-    public AdministracaoConfiguracaoService(ConfiguracaoSistemaRepository configuracoes, SmsProviderResolver provedores,
+    public AdministracaoConfiguracaoService(ConfiguracaoSistemaRepository configuracoes,
             RegistroAdministrativo registro, Clock relogio, ConfiguracoesExternasService externas) {
         this.configuracoes = configuracoes;
-        this.provedores = provedores;
         this.registro = registro;
         this.relogio = relogio;
         this.externas = externas;
-    }
-
-    public List<ConfiguracaoInfoBean> listarConfiguracoes() {
-        // Cada configuração exposta pela API precisa ser autorizada explicitamente.
-        return configuracoes.findByChave(SMS_PROVEDOR_ATIVO).map(ConfiguracaoInfoBean::de).stream().toList();
-    }
-
-    public List<ProvedorSmsBean> listarProvedoresSms() {
-        return provedores.listar();
-    }
-
-    public ConfiguracaoInfoBean consultarProvedorSms() {
-        return ConfiguracaoInfoBean.de(configuracoes.findByChave(SMS_PROVEDOR_ATIVO)
-                .orElseThrow(AdministracaoConfiguracaoService::configuracaoAusente));
-    }
-
-    @Transactional
-    public ConfiguracaoInfoBean alterarProvedorSms(String codigo) {
-        if (provedores.localizar(codigo).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provedor de SMS indisponível.");
-        }
-        var configuracao = configuracoes.findForUpdateByChave(SMS_PROVEDOR_ATIVO)
-                .orElseThrow(AdministracaoConfiguracaoService::configuracaoAusente);
-        if (configuracao.getStatus() != StatusCadastro.ATIVO) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A configuração de SMS está inativa.");
-        }
-        String valorAnterior = configuracao.getValor();
-        if (!valorAnterior.equals(codigo)) {
-            configuracao.atualizarValor(codigo, relogio.instant());
-            registro.registrarAlteracaoConfiguracao(configuracao.getId(), SMS_PROVEDOR_ATIVO, valorAnterior, codigo);
-        }
-        return ConfiguracaoInfoBean.de(configuracao);
     }
 
     public ModoDesenvolvimentoBean consultarModoDesenvolvimento() {
@@ -118,9 +80,4 @@ public class AdministracaoConfiguracaoService {
         return externas.consultar(servico);
     }
 
-    private static ResponseStatusException configuracaoAusente() {
-        var responseStatusExceptionPreparado2 = new ResponseStatusException(HttpStatus.NOT_FOUND,
-                "Configuração de SMS não encontrada.");
-        return responseStatusExceptionPreparado2;
-    }
 }

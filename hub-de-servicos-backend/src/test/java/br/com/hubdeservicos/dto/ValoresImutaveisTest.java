@@ -18,8 +18,7 @@ class ValoresImutaveisTest {
             "br.com.hubdeservicos.service.autenticacao.AutenticacaoService$LoginComIdentidadeVO",
             "br.com.hubdeservicos.service.app.LimiteTentativasApp$ChaveVO",
             "br.com.hubdeservicos.service.app.LimiteTentativasApp$TentativasVO",
-            "br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService$StoneVO",
-            "br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService$InfobipVO");
+            "br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService$StoneVO");
 
     @Test
     void excecoesAprovadasMantemGettersImutabilidadeEChavesPorValor() throws Exception {

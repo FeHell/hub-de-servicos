@@ -13,7 +13,6 @@ export interface Usuario {
   dataCriacao: string
   permissoesPlataforma: string[]
   telefone?: string | null
-  situacaoTelefone?: ValorEnum<'situacaoTelefone'>
 }
 
 export interface UsuarioListagem extends Usuario {

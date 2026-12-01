@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class CriptografiaCredenciaisTest {
-    private static final String CONTEXTO = "INFOBIP:INFOBIP_API_KEY";
+    private static final String CONTEXTO = "STONE:stone.dev.secretKey";
     private static final String SEGREDO = "credencial-ficticia";
     private final CriptografiaCredenciais protecao = new CriptografiaCredenciais(novaChave());
 

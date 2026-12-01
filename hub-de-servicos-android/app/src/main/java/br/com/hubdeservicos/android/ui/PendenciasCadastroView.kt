@@ -20,7 +20,6 @@ internal class PendenciasCadastroView(
                 when (it) {
                     "NOME" -> R.string.pendencia_nome
                     "TELEFONE" -> R.string.pendencia_telefone
-                    "CONFIRMACAO_TELEFONE" -> R.string.pendencia_confirmacao
                     else -> R.string.pendencia_outro
                 }
             }.distinct().forEach { rotulo ->

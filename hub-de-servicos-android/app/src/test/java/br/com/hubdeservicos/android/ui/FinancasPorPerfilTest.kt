@@ -4,7 +4,6 @@ import br.com.hubdeservicos.android.auth.CadastroUsuario
 import br.com.hubdeservicos.android.auth.PapelUsuario
 import br.com.hubdeservicos.android.auth.RascunhoCredenciamento
 import br.com.hubdeservicos.android.auth.Remuneracao
-import br.com.hubdeservicos.android.auth.SituacaoTelefone
 import br.com.hubdeservicos.android.auth.Usuario
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +61,6 @@ class FinancasPorPerfilTest {
 
     private fun estadoCom(papeis: Set<PapelUsuario>) = Estado(
         tela = Tela.HOME, usuario = Usuario("usuario-test", "teste@example.test"),
-        perfil = CadastroUsuario(null, null, SituacaoTelefone.NAO_INFORMADO, emptyList(), papeis, Remuneracao(), null)
+        perfil = CadastroUsuario(null, null, emptyList(), papeis, Remuneracao(), null)
     )
 }

@@ -99,7 +99,7 @@ class MainActivity : Activity() {
 
     private fun atualizarBotaoVoltar(tela: Tela?) {
         if (Build.VERSION.SDK_INT < 33) return
-        val secundaria = tela == Tela.CADASTRO || tela == Tela.PERFIL || tela == Tela.CONFIRMACAO ||
+        val secundaria = tela == Tela.CADASTRO || tela == Tela.PERFIL ||
             tela?.papelNecessario != null
         if (secundaria && callbackVoltar == null) {
             val callback = OnBackInvokedCallback { model.voltar() }
@@ -177,7 +177,7 @@ class MainActivity : Activity() {
                 formularioCartao = formulario
                 conteudo.adicionar(formulario, 22)
             }
-            Tela.PERFIL, Tela.CONFIRMACAO -> {
+            Tela.PERFIL -> {
                 conteudo.adicionar(marca())
                 conteudo.adicionar(CadastroView(this, estado, model), 22)
             }

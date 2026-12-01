@@ -22,8 +22,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(readOnly = true)
 public class ConfiguracoesExternasService {
-    private static final String INFOBIP_API_KEY = "INFOBIP_API_KEY";
-    private static final String INFOBIP_BASE_URL = "INFOBIP_BASE_URL";
     private static final String STONE_SECRET_DEV = "stone.dev.secretKey";
     private static final String STONE_SECRET_PROD = "stone.prod.secretKey";
     private static final List<String> STONE_DEV;
@@ -84,9 +82,9 @@ public class ConfiguracoesExternasService {
                 continue;
             }
             if (sensivel) {
-                if (valor.chars().anyMatch(Character::isISOControl)
-                        || INFOBIP_API_KEY.equals(chave) && !valor.matches("[!-~]+")) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe uma API Key válida.");
+                if (valor.chars().anyMatch(Character::isISOControl)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Configuração contém caracteres inválidos.");
                 }
                 try {
                     valor = criptografia.criptografar(contexto(servico, chave), valor);
@@ -95,17 +93,9 @@ public class ConfiguracoesExternasService {
                             "Proteção de credenciais indisponível. Verifique a chave mestra do backend.");
                 }
             } else {
-                if (INFOBIP_BASE_URL.equals(chave)) {
-                    valor = ServicoExterno.origemInfobip(valor).orElseThrow(() -> {
-                        var responseStatusExceptionPreparado = new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                                "Informe a URL HTTPS da conta Infobip, sem caminho.");
-                        return responseStatusExceptionPreparado;
-                    }).toString();
-                } else {
-                    if (valor.chars().anyMatch(Character::isISOControl)) {
-                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                                "Configuração contém caracteres inválidos.");
-                    }
+                if (valor.chars().anyMatch(Character::isISOControl)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Configuração contém caracteres inválidos.");
                 }
             }
             if (!entrada.getValor().equals(valor)) {
@@ -114,16 +104,6 @@ public class ConfiguracoesExternasService {
             }
         }
         return alteradas;
-    }
-
-    public InfobipVO lerInfobip() {
-        var entradas = repositorio.findByServicoOrderByChave(ServicoExterno.INFOBIP.name());
-        String url = valorAtivo(entradas, INFOBIP_BASE_URL, false);
-        String selado = valorAtivo(entradas, INFOBIP_API_KEY, true);
-        String chave = selado.isEmpty() || ServicoExterno.origemInfobip(url).isEmpty() ? ""
-                : criptografia.descriptografar(contexto(ServicoExterno.INFOBIP, INFOBIP_API_KEY), selado);
-        var infobipPreparado = new InfobipVO(url, chave, !selado.isEmpty());
-        return infobipPreparado;
     }
 
     private static String valorAtivo(List<ConfiguracaoSistemaEntity> entradas, String chave, boolean sensivel) {
@@ -183,7 +163,7 @@ public class ConfiguracoesExternasService {
     }
 
     private static boolean sensivel(String chave) {
-        return INFOBIP_API_KEY.equals(chave) || STONE_SECRET_DEV.equals(chave) || STONE_SECRET_PROD.equals(chave);
+        return STONE_SECRET_DEV.equals(chave) || STONE_SECRET_PROD.equals(chave);
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreType
@@ -216,33 +196,11 @@ public class ConfiguracoesExternasService {
     }
 
     private static List<String> chaves(ServicoExterno servico) {
-        return switch (servico) {
-        case INFOBIP -> List.of(INFOBIP_API_KEY, INFOBIP_BASE_URL);
-        case STONE -> java.util.stream.Stream.concat(STONE_DEV.stream(), STONE_PROD.stream()).toList();
-        };
+        return java.util.stream.Stream.concat(STONE_DEV.stream(), STONE_PROD.stream()).toList();
     }
 
     private static String contexto(ServicoExterno servico, String chave) {
         return servico.name() + ":" + chave;
     }
 
-    public record InfobipVO(String url, @com.fasterxml.jackson.annotation.JsonIgnore String chave,
-            boolean chaveCadastrada) {
-        @Override
-        public String toString() {
-            return "Infobip";
-        }
-
-        public String getUrl() {
-            return url;
-        }
-
-        public String getChave() {
-            return chave;
-        }
-
-        public boolean getChaveCadastrada() {
-            return chaveCadastrada;
-        }
-    }
 }

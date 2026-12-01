@@ -1,14 +1,15 @@
 package br.com.hubdeservicos.service.administracao;
 
-import br.com.hubdeservicos.entity.auditoria.AuditoriaEntity;
-import br.com.hubdeservicos.repository.auditoria.AuditoriaRepository;
-import br.com.hubdeservicos.service.autenticacao.IdentidadeJwtVO;
-
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.util.UUID;
 
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+
+import br.com.hubdeservicos.entity.auditoria.AuditoriaEntity;
+import br.com.hubdeservicos.repository.auditoria.AuditoriaRepository;
+import br.com.hubdeservicos.service.autenticacao.IdentidadeJwtVO;
 
 @Component
 class RegistroAdministrativo {
@@ -25,16 +26,6 @@ class RegistroAdministrativo {
 
     private IdentidadeJwtVO identidade() {
         return (IdentidadeJwtVO) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-    }
-
-    void registrarAlteracaoConfiguracao(UUID idConfiguracao, String chave, String anterior, String novo) {
-        var antes = JsonNodeFactory.instance.objectNode().put("chave", chave).put("valor", anterior);
-        var depois = JsonNodeFactory.instance.objectNode().put("chave", chave).put("valor", novo).put("idRecurso",
-                idConfiguracao.toString());
-        var operador = identidade();
-        var auditoriaEntityPreparado = new AuditoriaEntity(operador.getIdUsuario(), operador.getIdAplicacao(),
-                "ALTERAR_PROVEDOR_SMS", "configuracao_sistema", antes, depois, null);
-        auditoria.save(auditoriaEntityPreparado);
     }
 
     void registrarAlteracaoServico(UUID id, String servico, String chave) {

@@ -83,9 +83,7 @@ async function salvar() {
       falha instanceof ErroApi && falha.status === 503
         ? 'Configure a chave mestra no backend antes de salvar a credencial.'
         : falha instanceof ErroApi && falha.status === 400
-          ? props.servico === 'INFOBIP'
-            ? 'Confira os dados informados. Use a URL HTTPS da conta, sem caminho.'
-            : 'Confira os dados informados para este ambiente.'
+          ? 'Confira os dados informados para este ambiente.'
           : 'Não foi possível salvar as configurações do serviço.'
   } finally {
     salvando.value = false

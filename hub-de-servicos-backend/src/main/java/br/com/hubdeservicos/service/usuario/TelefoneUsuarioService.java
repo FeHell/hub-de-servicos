@@ -1,10 +1,8 @@
 package br.com.hubdeservicos.service.usuario;
 
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
-import br.com.hubdeservicos.repository.usuario.DesafioTelefoneRepository;
 import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
 import java.util.Objects;
-import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -14,11 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class TelefoneUsuarioService {
     private final UsuarioRepository usuarios;
-    private final DesafioTelefoneRepository desafios;
-
-    public TelefoneUsuarioService(UsuarioRepository usuarios, DesafioTelefoneRepository desafios) {
+    public TelefoneUsuarioService(UsuarioRepository usuarios) {
         this.usuarios = usuarios;
-        this.desafios = desafios;
     }
 
     public void atualizar(UsuarioEntity usuario, String entrada) {
@@ -36,13 +31,6 @@ public class TelefoneUsuarioService {
                 throw duplicado();
             }
             throw erro;
-        }
-        desafios.invalidar(usuario.getId());
-    }
-
-    public void verificarDisponibilidade(UUID id, String telefone) {
-        if (telefone != null && usuarios.existsByTelefoneAndIdNot(telefone, id)) {
-            throw duplicado();
         }
     }
 
@@ -64,6 +52,12 @@ public class TelefoneUsuarioService {
             throw invalido();
         }
         return "+55" + numero;
+    }
+
+    private void verificarDisponibilidade(java.util.UUID id, String telefone) {
+        if (telefone != null && usuarios.existsByTelefoneAndIdNot(telefone, id)) {
+            throw duplicado();
+        }
     }
 
     private static ResponseStatusException invalido() {

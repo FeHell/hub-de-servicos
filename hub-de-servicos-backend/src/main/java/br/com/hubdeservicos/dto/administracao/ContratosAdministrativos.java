@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.Objects;
 
-import br.com.hubdeservicos.dto.usuario.SituacaoTelefone;
 
 import br.com.hubdeservicos.dto.usuario.EmailUsuario;
 import br.com.hubdeservicos.dto.usuario.SenhaNova;
@@ -989,8 +988,6 @@ public final class ContratosAdministrativos {
 
         private String telefone;
 
-        private SituacaoTelefone situacaoTelefone;
-
         private String nome;
 
         public UsuarioInfoBean() {
@@ -1052,14 +1049,6 @@ public final class ContratosAdministrativos {
             this.telefone = telefone;
         }
 
-        public SituacaoTelefone getSituacaoTelefone() {
-            return situacaoTelefone;
-        }
-
-        public void setSituacaoTelefone(SituacaoTelefone situacaoTelefone) {
-            this.situacaoTelefone = situacaoTelefone;
-        }
-
         public String getNome() {
             return nome;
         }
@@ -1080,8 +1069,7 @@ public final class ContratosAdministrativos {
                     && Objects.equals(email, outro.email) && Objects.equals(status, outro.status)
                     && Objects.equals(dataCriacao, outro.dataCriacao)
                     && Objects.equals(permissoesPlataforma, outro.permissoesPlataforma)
-                    && Objects.equals(telefone, outro.telefone)
-                    && Objects.equals(situacaoTelefone, outro.situacaoTelefone) && Objects.equals(nome, outro.nome);
+                    && Objects.equals(telefone, outro.telefone) && Objects.equals(nome, outro.nome);
         }
 
         @Override
@@ -1094,7 +1082,6 @@ public final class ContratosAdministrativos {
             resultado = 31 * resultado + Objects.hashCode(dataCriacao);
             resultado = 31 * resultado + Objects.hashCode(permissoesPlataforma);
             resultado = 31 * resultado + Objects.hashCode(telefone);
-            resultado = 31 * resultado + Objects.hashCode(situacaoTelefone);
             resultado = 31 * resultado + Objects.hashCode(nome);
             return resultado;
         }
@@ -1103,7 +1090,7 @@ public final class ContratosAdministrativos {
         public String toString() {
             return "UsuarioInfo[" + "id=" + id + ", login=" + login + ", email=" + email + ", status=" + status
                     + ", dataCriacao=" + dataCriacao + ", permissoesPlataforma=" + permissoesPlataforma + ", telefone="
-                    + telefone + ", situacaoTelefone=" + situacaoTelefone + ", nome=" + nome + "]";
+                    + telefone + ", nome=" + nome + "]";
         }
 
         public static UsuarioInfoBean de(UsuarioEntity u, List<String> permissoesPlataforma) {
@@ -1115,7 +1102,6 @@ public final class ContratosAdministrativos {
             usuarioInfoPreparado.setDataCriacao(u.getDataCriacao());
             usuarioInfoPreparado.setPermissoesPlataforma(permissoesPlataforma);
             usuarioInfoPreparado.setTelefone(u.getTelefone());
-            usuarioInfoPreparado.setSituacaoTelefone(SituacaoTelefone.de(u));
             usuarioInfoPreparado.setNome(u.getNome());
             return usuarioInfoPreparado;
         }
@@ -1195,8 +1181,6 @@ public final class ContratosAdministrativos {
 
         private String telefone;
 
-        private SituacaoTelefone situacaoTelefone;
-
         private String nome;
 
         public UsuarioListagemBean() {
@@ -1274,14 +1258,6 @@ public final class ContratosAdministrativos {
             this.telefone = telefone;
         }
 
-        public SituacaoTelefone getSituacaoTelefone() {
-            return situacaoTelefone;
-        }
-
-        public void setSituacaoTelefone(SituacaoTelefone situacaoTelefone) {
-            this.situacaoTelefone = situacaoTelefone;
-        }
-
         public String getNome() {
             return nome;
         }
@@ -1303,8 +1279,7 @@ public final class ContratosAdministrativos {
                     && Objects.equals(dataCriacao, outro.dataCriacao) && Objects.equals(tipo, outro.tipo)
                     && Objects.equals(permissoes, outro.permissoes)
                     && Objects.equals(permissoesPlataforma, outro.permissoesPlataforma)
-                    && Objects.equals(telefone, outro.telefone)
-                    && Objects.equals(situacaoTelefone, outro.situacaoTelefone) && Objects.equals(nome, outro.nome);
+                    && Objects.equals(telefone, outro.telefone) && Objects.equals(nome, outro.nome);
         }
 
         @Override
@@ -1319,7 +1294,6 @@ public final class ContratosAdministrativos {
             resultado = 31 * resultado + Objects.hashCode(permissoes);
             resultado = 31 * resultado + Objects.hashCode(permissoesPlataforma);
             resultado = 31 * resultado + Objects.hashCode(telefone);
-            resultado = 31 * resultado + Objects.hashCode(situacaoTelefone);
             resultado = 31 * resultado + Objects.hashCode(nome);
             return resultado;
         }
@@ -1329,7 +1303,7 @@ public final class ContratosAdministrativos {
             return "UsuarioListagem[" + "id=" + id + ", login=" + login + ", email=" + email + ", status=" + status
                     + ", dataCriacao=" + dataCriacao + ", tipo=" + tipo + ", permissoes=" + permissoes
                     + ", permissoesPlataforma=" + permissoesPlataforma + ", telefone=" + telefone
-                    + ", situacaoTelefone=" + situacaoTelefone + ", nome=" + nome + "]";
+                    + ", nome=" + nome + "]";
         }
 
         public static UsuarioListagemBean de(UsuarioEntity u, TipoAcessoUsuario tipo,
@@ -1344,7 +1318,6 @@ public final class ContratosAdministrativos {
             usuarioListagemPreparado.setPermissoes(permissoes);
             usuarioListagemPreparado.setPermissoesPlataforma(permissoesPlataforma);
             usuarioListagemPreparado.setTelefone(u.getTelefone());
-            usuarioListagemPreparado.setSituacaoTelefone(SituacaoTelefone.de(u));
             usuarioListagemPreparado.setNome(u.getNome());
             return usuarioListagemPreparado;
         }

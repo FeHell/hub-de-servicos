@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.Objects;
 
-import br.com.hubdeservicos.dto.usuario.SituacaoTelefone;
 import br.com.hubdeservicos.entity.usuario.MunicipioEntity;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
@@ -453,103 +452,7 @@ public final class ContratosPerfilApp {
         }
     }
 
-    @Schema(name = "IniciarConfirmacao")
-    public static final class IniciarConfirmacaoBean {
-        @NotBlank
-        @Size(max = 32)
-        private String telefone;
-
-        public IniciarConfirmacaoBean() {
-        }
-
-        public String getTelefone() {
-            return telefone;
-        }
-
-        public void setTelefone(String telefone) {
-            this.telefone = telefone;
-        }
-
-        @Override
-        public boolean equals(Object objeto) {
-            if (this == objeto) {
-                return true;
-            }
-            if (!(objeto instanceof IniciarConfirmacaoBean outro)) {
-                return false;
-            }
-            return Objects.equals(telefone, outro.telefone);
-        }
-
-        @Override
-        public int hashCode() {
-            int resultado = 0;
-            resultado = 31 * resultado + Objects.hashCode(telefone);
-            return resultado;
-        }
-
-        @Override
-        public String toString() {
-            return "IniciarConfirmacao[" + "telefone=" + telefone + "]";
-        }
-    }
-
-    @Schema(name = "ConfirmarTelefone")
-    public static final class ConfirmarTelefoneBean {
-        @NotNull
-        private UUID idDesafio;
-
-        @NotNull
-        @Pattern(regexp = "[0-9]{6}")
-        private String codigo;
-
-        public ConfirmarTelefoneBean() {
-        }
-
-        public UUID getIdDesafio() {
-            return idDesafio;
-        }
-
-        public void setIdDesafio(UUID idDesafio) {
-            this.idDesafio = idDesafio;
-        }
-
-        public String getCodigo() {
-            return codigo;
-        }
-
-        public void setCodigo(String codigo) {
-            this.codigo = codigo;
-        }
-
-        @Override
-        public boolean equals(Object objeto) {
-            if (this == objeto) {
-                return true;
-            }
-            if (!(objeto instanceof ConfirmarTelefoneBean outro)) {
-                return false;
-            }
-            return Objects.equals(idDesafio, outro.idDesafio) && Objects.equals(codigo, outro.codigo);
-        }
-
-        @Override
-        public int hashCode() {
-            int resultado = 0;
-            resultado = 31 * resultado + Objects.hashCode(idDesafio);
-            resultado = 31 * resultado + Objects.hashCode(codigo);
-            return resultado;
-        }
-
-        @Override
-        public String toString() {
-            return "ConfirmarTelefone";
-        }
-    }
-
-    public enum Pendencia {
-        NOME, TELEFONE, CONFIRMACAO_TELEFONE
-    }
+    public enum Pendencia { NOME, TELEFONE }
 
     @Schema(name = "Cadastro")
     public static final class CadastroBean {
@@ -560,8 +463,6 @@ public final class ContratosPerfilApp {
         private String nome;
 
         private String telefone;
-
-        private SituacaoTelefone situacaoTelefone;
 
         private List<Pendencia> pendencias;
 
@@ -606,14 +507,6 @@ public final class ContratosPerfilApp {
             this.telefone = telefone;
         }
 
-        public SituacaoTelefone getSituacaoTelefone() {
-            return situacaoTelefone;
-        }
-
-        public void setSituacaoTelefone(SituacaoTelefone situacaoTelefone) {
-            this.situacaoTelefone = situacaoTelefone;
-        }
-
         public List<Pendencia> getPendencias() {
             return pendencias;
         }
@@ -656,7 +549,6 @@ public final class ContratosPerfilApp {
             }
             return Objects.equals(id, outro.id) && Objects.equals(email, outro.email)
                     && Objects.equals(nome, outro.nome) && Objects.equals(telefone, outro.telefone)
-                    && Objects.equals(situacaoTelefone, outro.situacaoTelefone)
                     && Objects.equals(pendencias, outro.pendencias) && Objects.equals(papeis, outro.papeis)
                     && Objects.equals(remuneracao, outro.remuneracao) && Objects.equals(municipio, outro.municipio);
         }
@@ -668,7 +560,6 @@ public final class ContratosPerfilApp {
             resultado = 31 * resultado + Objects.hashCode(email);
             resultado = 31 * resultado + Objects.hashCode(nome);
             resultado = 31 * resultado + Objects.hashCode(telefone);
-            resultado = 31 * resultado + Objects.hashCode(situacaoTelefone);
             resultado = 31 * resultado + Objects.hashCode(pendencias);
             resultado = 31 * resultado + Objects.hashCode(papeis);
             resultado = 31 * resultado + Objects.hashCode(remuneracao);
@@ -679,7 +570,7 @@ public final class ContratosPerfilApp {
         @Override
         public String toString() {
             return "Cadastro[" + "id=" + id + ", email=" + email + ", nome=" + nome + ", telefone=" + telefone
-                    + ", situacaoTelefone=" + situacaoTelefone + ", pendencias=" + pendencias + ", papeis=" + papeis
+                    + ", pendencias=" + pendencias + ", papeis=" + papeis
                     + ", remuneracao=" + remuneracao + ", municipio=" + municipio + "]";
         }
 
@@ -688,12 +579,8 @@ public final class ContratosPerfilApp {
             if (usuario.getNome() == null) {
                 pendencias.add(Pendencia.NOME);
             }
-            SituacaoTelefone situacao = SituacaoTelefone.de(usuario);
-            if (situacao == SituacaoTelefone.NAO_INFORMADO) {
+            if (usuario.getTelefone() == null) {
                 pendencias.add(Pendencia.TELEFONE);
-            }
-            if (situacao == SituacaoTelefone.PENDENTE) {
-                pendencias.add(Pendencia.CONFIRMACAO_TELEFONE);
             }
             var local = usuario.getMunicipioAtual();
             MunicipioBean municipio;
@@ -713,7 +600,6 @@ public final class ContratosPerfilApp {
             cadastroPreparado.setEmail(usuario.getEmail());
             cadastroPreparado.setNome(usuario.getNome());
             cadastroPreparado.setTelefone(usuario.getTelefone());
-            cadastroPreparado.setSituacaoTelefone(situacao);
             cadastroPreparado.setPendencias(List.copyOf(pendencias));
             cadastroPreparado.setPapeis(papeis);
             RemuneracaoBean remuneracaoPreparado = new RemuneracaoBean();
@@ -725,78 +611,4 @@ public final class ContratosPerfilApp {
         }
     }
 
-    @Schema(name = "Desafio")
-    public static final class DesafioBean {
-        private UUID idDesafio;
-
-        private String telefoneMascarado;
-
-        private Instant expiraEm;
-
-        private CadastroBean cadastro;
-
-        public DesafioBean() {
-        }
-
-        public UUID getIdDesafio() {
-            return idDesafio;
-        }
-
-        public void setIdDesafio(UUID idDesafio) {
-            this.idDesafio = idDesafio;
-        }
-
-        public String getTelefoneMascarado() {
-            return telefoneMascarado;
-        }
-
-        public void setTelefoneMascarado(String telefoneMascarado) {
-            this.telefoneMascarado = telefoneMascarado;
-        }
-
-        public Instant getExpiraEm() {
-            return expiraEm;
-        }
-
-        public void setExpiraEm(Instant expiraEm) {
-            this.expiraEm = expiraEm;
-        }
-
-        public CadastroBean getCadastro() {
-            return cadastro;
-        }
-
-        public void setCadastro(CadastroBean cadastro) {
-            this.cadastro = cadastro;
-        }
-
-        @Override
-        public boolean equals(Object objeto) {
-            if (this == objeto) {
-                return true;
-            }
-            if (!(objeto instanceof DesafioBean outro)) {
-                return false;
-            }
-            return Objects.equals(idDesafio, outro.idDesafio)
-                    && Objects.equals(telefoneMascarado, outro.telefoneMascarado)
-                    && Objects.equals(expiraEm, outro.expiraEm) && Objects.equals(cadastro, outro.cadastro);
-        }
-
-        @Override
-        public int hashCode() {
-            int resultado = 0;
-            resultado = 31 * resultado + Objects.hashCode(idDesafio);
-            resultado = 31 * resultado + Objects.hashCode(telefoneMascarado);
-            resultado = 31 * resultado + Objects.hashCode(expiraEm);
-            resultado = 31 * resultado + Objects.hashCode(cadastro);
-            return resultado;
-        }
-
-        @Override
-        public String toString() {
-            return "Desafio[" + "idDesafio=" + idDesafio + ", telefoneMascarado=" + telefoneMascarado + ", expiraEm="
-                    + expiraEm + ", cadastro=" + cadastro + "]";
-        }
-    }
 }

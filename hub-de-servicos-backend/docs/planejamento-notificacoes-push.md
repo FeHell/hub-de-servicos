@@ -2,7 +2,7 @@
 
 ## Base reaproveitável
 
-O Android é nativo em Kotlin e usa um cliente HTTP autenticado. O backend Spring Boot já fornece conta, sessão, cadastro, papéis funcionais e auditoria. Desta etapa, o campo de município atual tem chave estrangeira para o código oficial do IBGE e horário da última observação. Não existe integração FCM/APNs, registro de instalações ou agendamento de campanhas nos módulos analisados. O serviço SMS continua dedicado ao fluxo já existente.
+O Android é nativo em Kotlin e usa um cliente HTTP autenticado. O backend Spring Boot já fornece conta, sessão, cadastro, papéis funcionais e auditoria. Desta etapa, o campo de município atual tem chave estrangeira para o código oficial do IBGE e horário da última observação. Não existe integração FCM/APNs, registro de instalações ou agendamento de campanhas nos módulos analisados. O telefone de perfil não depende de confirmação por SMS.
 
 ## Cadastro de instalações e preferências
 

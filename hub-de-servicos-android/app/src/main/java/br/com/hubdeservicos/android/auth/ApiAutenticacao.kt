@@ -38,9 +38,6 @@ interface PerfilApi {
     fun registrarMunicipio(acesso: String, cidade: String, estado: String, confirmada: Boolean = false): CadastroUsuario
     fun pesquisarMunicipios(acesso: String, nome: String): List<Municipio>
     fun selecionarMunicipio(acesso: String, codigoIbge: Int): CadastroUsuario
-    fun iniciarConfirmacao(acesso: String, telefone: String): DesafioTelefone
-    fun reenviarConfirmacao(acesso: String): DesafioTelefone
-    fun confirmarTelefone(acesso: String, idDesafio: String, codigo: String): CadastroUsuario
 }
 
 class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi {
@@ -89,17 +86,6 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
 
     private fun atualizarPerfil(sufixo: String, dados: JSONObject, acesso: String) =
         CadastroUsuario.de(requisicao("PUT", "/perfil$sufixo", dados, acesso, perfil = true))
-
-    override fun iniciarConfirmacao(acesso: String, telefone: String) =
-        DesafioTelefone.de(requisicao("POST", "/perfil/telefone/confirmacao",
-            JSONObject().put("telefone", telefone), acesso, perfil = true))
-
-    override fun reenviarConfirmacao(acesso: String) =
-        DesafioTelefone.de(requisicao("POST", "/perfil/telefone/confirmacao/reenviar", acesso = acesso, perfil = true))
-
-    override fun confirmarTelefone(acesso: String, idDesafio: String, codigo: String) =
-        CadastroUsuario.de(requisicao("POST", "/perfil/telefone/confirmacao/validar",
-            JSONObject().put("idDesafio", idDesafio).put("codigo", codigo), acesso, perfil = true))
 
     override fun consultarCredenciamento(acesso: String, provedor: ProvedorCredenciamento): RascunhoCredenciamento? =
         try {

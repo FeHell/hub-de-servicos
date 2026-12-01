@@ -76,12 +76,8 @@ describe('saída do formulário de usuários', () => {
   })
 })
 
-describe('permissões da plataforma no formulário', () => {
-  it.each([
-    ['NAO_INFORMADO', 'Não informado'],
-    ['PENDENTE', 'Pendente de confirmação'],
-    ['VERIFICADO', 'Verificado'],
-  ] as const)('apresenta %s dentro do campo e salva o nome carregado', async (situacao, rotulo) => {
+describe('cadastro de telefone sem confirmação por SMS', () => {
+  it('edita telefone formatado e salva o número normalizado após validar o formato', async () => {
     const { atualizar } = prepararApi()
     const router = createRouter({
       history: createMemoryHistory(),
@@ -89,55 +85,7 @@ describe('permissões da plataforma no formulário', () => {
         {
           path: '/',
           component: UsuarioFormulario,
-          props: {
-            usuario: {
-              ...conta,
-              nome: 'Ana Cheff',
-              telefone: situacao === 'NAO_INFORMADO' ? null : '+5534999999999',
-              situacaoTelefone: situacao,
-            },
-          },
-        },
-      ],
-    })
-    await router.push('/')
-    const tela = mount(RouterView, { global: { plugins: [router] } })
-    await flushPromises()
-    const telefone = tela.get('#usuario-form-telefone')
-    expect(telefone.attributes('aria-describedby')).toBe('estado-telefone')
-    const controle = telefone.element.closest('.campo__controle')
-    expect(controle?.querySelector('#estado-telefone')?.getAttribute('title')).toBe(rotulo)
-    expect(controle?.querySelector('#estado-telefone svg')).not.toBeNull()
-    const nome = tela.get<HTMLInputElement>('#usuario-form-nome')
-    expect(nome.element.value).toBe('Ana Cheff')
-    await nome.setValue(' Ana Silva ')
-    await tela.get('form').trigger('submit')
-    await flushPromises()
-    expect(atualizar).toHaveBeenCalledExactlyOnceWith(conta.id, {
-      login: conta.login,
-      email: conta.email,
-      status: conta.status,
-      nome: 'Ana Silva',
-    })
-    tela.unmount()
-  })
-
-  it('carrega o telefone verificado e salva um novo número normalizado como pendente', async () => {
-    const { atualizar } = prepararApi()
-    atualizar.mockImplementation(async (_id, dados) => ({
-      ...conta,
-      ...dados,
-      situacaoTelefone: 'PENDENTE',
-    }))
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        {
-          path: '/',
-          component: UsuarioFormulario,
-          props: {
-            usuario: { ...conta, telefone: '+5534999999999', situacaoTelefone: 'VERIFICADO' },
-          },
+          props: { usuario: { ...conta, telefone: '+5534999999999' } },
         },
       ],
     })
@@ -146,7 +94,6 @@ describe('permissões da plataforma no formulário', () => {
     await flushPromises()
     const telefone = tela.get<HTMLInputElement>('#usuario-form-telefone')
     expect(telefone.element.value).toBe('(34) 99999-9999')
-    expect(tela.text()).toContain('Verificado')
     await telefone.setValue('1234')
     await tela.get('form').trigger('submit')
     expect(atualizar).not.toHaveBeenCalled()
@@ -160,7 +107,7 @@ describe('permissões da plataforma no formulário', () => {
       status: conta.status,
       telefone: '+5534988887777',
     })
-    expect(tela.text()).toContain('Pendente de confirmação')
+    expect(tela.text()).not.toContain('confirmação')
     tela.unmount()
   })
 

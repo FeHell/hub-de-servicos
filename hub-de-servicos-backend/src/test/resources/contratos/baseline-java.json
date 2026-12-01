@@ -854,7 +854,6 @@
       "dataCriacao": 1767225600.0,
       "permissoesPlataforma": [],
       "telefone": "valor-sintetico",
-      "situacaoTelefone": "NAO_INFORMADO",
       "nome": "valor-sintetico"
     },
     "preenchidoViolacoes": [],
@@ -866,7 +865,6 @@
       "dataCriacao": null,
       "permissoesPlataforma": null,
       "telefone": null,
-      "situacaoTelefone": null,
       "nome": null
     },
     "nuloViolacoes": [],
@@ -938,18 +936,6 @@
               "string"
             ]
           },
-          "situacaoTelefone": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ],
-            "enum": [
-              "NAO_INFORMADO",
-              "PENDENTE",
-              "VERIFICADO"
-            ]
-          },
           "nome": {
             "type": "string",
             "exampleSetFlag": false,
@@ -1011,7 +997,6 @@
       "permissoes": [],
       "permissoesPlataforma": [],
       "telefone": "valor-sintetico",
-      "situacaoTelefone": "NAO_INFORMADO",
       "nome": "valor-sintetico"
     },
     "preenchidoViolacoes": [],
@@ -1025,7 +1010,6 @@
       "permissoes": null,
       "permissoesPlataforma": null,
       "telefone": null,
-      "situacaoTelefone": null,
       "nome": null
     },
     "nuloViolacoes": [],
@@ -1138,18 +1122,6 @@
             "exampleSetFlag": false,
             "types": [
               "string"
-            ]
-          },
-          "situacaoTelefone": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ],
-            "enum": [
-              "NAO_INFORMADO",
-              "PENDENTE",
-              "VERIFICADO"
             ]
           },
           "nome": {
@@ -2480,87 +2452,6 @@
     }
   },
   {
-    "classeAnterior": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$IniciarConfirmacao",
-    "classeAtual": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$IniciarConfirmacaoBean",
-    "preenchido": {
-      "telefone": "valor-sintetico"
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "telefone": null
-    },
-    "nuloViolacoes": [
-      "telefone:não deve estar em branco"
-    ],
-    "schemas": {
-      "IniciarConfirmacao": {
-        "required": [
-          "telefone"
-        ],
-        "type": "object",
-        "properties": {
-          "telefone": {
-            "maxLength": 32,
-            "minLength": 0,
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
-    "classeAnterior": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$ConfirmarTelefone",
-    "classeAtual": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$ConfirmarTelefoneBean",
-    "preenchido": {
-      "idDesafio": "11111111-1111-4111-8111-111111111111",
-      "codigo": "valor-sintetico"
-    },
-    "preenchidoViolacoes": [
-      "codigo:deve corresponder a \"[0-9]{6}\""
-    ],
-    "nulo": {
-      "idDesafio": null,
-      "codigo": null
-    },
-    "nuloViolacoes": [
-      "codigo:não deve ser nulo",
-      "idDesafio:não deve ser nulo"
-    ],
-    "schemas": {
-      "ConfirmarTelefone": {
-        "required": [
-          "codigo",
-          "idDesafio"
-        ],
-        "type": "object",
-        "properties": {
-          "idDesafio": {
-            "type": "string",
-            "format": "uuid",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "codigo": {
-            "pattern": "[0-9]{6}",
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
     "classeAnterior": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$Cadastro",
     "classeAtual": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$CadastroBean",
     "preenchido": {
@@ -2568,7 +2459,6 @@
       "email": "valor-sintetico",
       "nome": "valor-sintetico",
       "telefone": "valor-sintetico",
-      "situacaoTelefone": "NAO_INFORMADO",
       "pendencias": [],
       "papeis": [],
       "remuneracao": {
@@ -2589,7 +2479,6 @@
       "email": null,
       "nome": null,
       "telefone": null,
-      "situacaoTelefone": null,
       "pendencias": null,
       "papeis": null,
       "remuneracao": null,
@@ -2629,18 +2518,6 @@
               "string"
             ]
           },
-          "situacaoTelefone": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ],
-            "enum": [
-              "NAO_INFORMADO",
-              "PENDENTE",
-              "VERIFICADO"
-            ]
-          },
           "pendencias": {
             "type": "array",
             "exampleSetFlag": false,
@@ -2652,8 +2529,7 @@
               ],
               "enum": [
                 "NOME",
-                "TELEFONE",
-                "CONFIRMACAO_TELEFONE"
+                "TELEFONE"
               ]
             },
             "types": [
@@ -2684,233 +2560,6 @@
           },
           "municipio": {
             "$ref": "#/components/schemas/Municipio",
-            "exampleSetFlag": false
-          }
-        },
-        "exampleSetFlag": false
-      },
-      "Municipio": {
-        "type": "object",
-        "properties": {
-          "codigoIbge": {
-            "type": "integer",
-            "format": "int32",
-            "exampleSetFlag": false,
-            "types": [
-              "integer"
-            ]
-          },
-          "nome": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "uf": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "observadoEm": {
-            "type": "string",
-            "format": "date-time",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "manual": {
-            "type": "boolean",
-            "exampleSetFlag": false,
-            "types": [
-              "boolean"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      },
-      "Remuneracao": {
-        "type": "object",
-        "properties": {
-          "valorHora": {
-            "type": "number",
-            "exampleSetFlag": false,
-            "types": [
-              "number"
-            ]
-          },
-          "valorDiaria": {
-            "type": "number",
-            "exampleSetFlag": false,
-            "types": [
-              "number"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
-    "classeAnterior": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$Desafio",
-    "classeAtual": "br.com.hubdeservicos.dto.app.ContratosPerfilApp$DesafioBean",
-    "preenchido": {
-      "idDesafio": "11111111-1111-4111-8111-111111111111",
-      "telefoneMascarado": "valor-sintetico",
-      "expiraEm": 1767225600.0,
-      "cadastro": {
-        "id": "11111111-1111-4111-8111-111111111111",
-        "email": "valor-sintetico",
-        "nome": "valor-sintetico",
-        "telefone": "valor-sintetico",
-        "situacaoTelefone": "NAO_INFORMADO",
-        "pendencias": [],
-        "papeis": [],
-        "remuneracao": {
-          "valorHora": "12.34",
-          "valorDiaria": "12.34"
-        },
-        "municipio": {
-          "codigoIbge": 3,
-          "nome": "valor-sintetico",
-          "uf": "valor-sintetico",
-          "observadoEm": 1767225600.0,
-          "manual": true
-        }
-      }
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "idDesafio": null,
-      "telefoneMascarado": null,
-      "expiraEm": null,
-      "cadastro": null
-    },
-    "nuloViolacoes": [],
-    "schemas": {
-      "Cadastro": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "email": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "nome": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "telefone": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "situacaoTelefone": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ],
-            "enum": [
-              "NAO_INFORMADO",
-              "PENDENTE",
-              "VERIFICADO"
-            ]
-          },
-          "pendencias": {
-            "type": "array",
-            "exampleSetFlag": false,
-            "items": {
-              "type": "string",
-              "exampleSetFlag": false,
-              "types": [
-                "string"
-              ],
-              "enum": [
-                "NOME",
-                "TELEFONE",
-                "CONFIRMACAO_TELEFONE"
-              ]
-            },
-            "types": [
-              "array"
-            ]
-          },
-          "papeis": {
-            "type": "array",
-            "exampleSetFlag": false,
-            "items": {
-              "type": "string",
-              "exampleSetFlag": false,
-              "types": [
-                "string"
-              ],
-              "enum": [
-                "EMPRESA",
-                "TRABALHADOR"
-              ]
-            },
-            "types": [
-              "array"
-            ]
-          },
-          "remuneracao": {
-            "$ref": "#/components/schemas/Remuneracao",
-            "exampleSetFlag": false
-          },
-          "municipio": {
-            "$ref": "#/components/schemas/Municipio",
-            "exampleSetFlag": false
-          }
-        },
-        "exampleSetFlag": false
-      },
-      "Desafio": {
-        "type": "object",
-        "properties": {
-          "idDesafio": {
-            "type": "string",
-            "format": "uuid",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "telefoneMascarado": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "expiraEm": {
-            "type": "string",
-            "format": "date-time",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "cadastro": {
-            "$ref": "#/components/schemas/Cadastro",
             "exampleSetFlag": false
           }
         },
@@ -3171,93 +2820,6 @@
     }
   },
   {
-    "classeAnterior": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$ConfiguracaoInfo",
-    "classeAtual": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$ConfiguracaoInfoBean",
-    "preenchido": {
-      "chave": "valor-sintetico",
-      "valor": "valor-sintetico",
-      "descricao": "valor-sintetico",
-      "tipo": "valor-sintetico",
-      "status": "ATIVO",
-      "dataCriacao": 1767225600.0,
-      "dataAtualizacao": 1767225600.0
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "chave": null,
-      "valor": null,
-      "descricao": null,
-      "tipo": null,
-      "status": null,
-      "dataCriacao": null,
-      "dataAtualizacao": null
-    },
-    "nuloViolacoes": [],
-    "schemas": {
-      "ConfiguracaoInfo": {
-        "type": "object",
-        "properties": {
-          "chave": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "valor": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "descricao": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "tipo": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ],
-            "enum": [
-              "ATIVO",
-              "INATIVO"
-            ]
-          },
-          "dataCriacao": {
-            "type": "string",
-            "format": "date-time",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "dataAtualizacao": {
-            "type": "string",
-            "format": "date-time",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
     "classeAnterior": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$ModoDesenvolvimento",
     "classeAtual": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$ModoDesenvolvimentoBean",
     "preenchido": {
@@ -3290,44 +2852,10 @@
     }
   },
   {
-    "classeAnterior": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$AlterarProvedorSms",
-    "classeAtual": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$AlterarProvedorSmsBean",
-    "preenchido": {
-      "codigo": "valor-sintetico"
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "codigo": null
-    },
-    "nuloViolacoes": [
-      "codigo:não deve estar em branco"
-    ],
-    "schemas": {
-      "AlterarProvedorSms": {
-        "required": [
-          "codigo"
-        ],
-        "type": "object",
-        "properties": {
-          "codigo": {
-            "maxLength": 100,
-            "minLength": 0,
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
     "classeAnterior": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$ServicoInfo",
     "classeAtual": "br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao$ServicoInfoBean",
     "preenchido": {
-      "servico": "INFOBIP",
+      "servico": "STONE",
       "configuracoes": []
     },
     "preenchidoViolacoes": [],
@@ -3392,7 +2920,6 @@
               "string"
             ],
             "enum": [
-              "INFOBIP",
               "STONE"
             ]
           },
@@ -8166,116 +7693,6 @@
     }
   },
   {
-    "classeAnterior": "br.com.hubdeservicos.dto.sms.SmsSendRequest",
-    "classeAtual": "br.com.hubdeservicos.dto.sms.SmsSendRequestBean",
-    "preenchido": {
-      "destinatario": "valor-sintetico",
-      "mensagem": "valor-sintetico"
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "destinatario": null,
-      "mensagem": null
-    },
-    "nuloViolacoes": [],
-    "schemas": {
-      "SmsSendRequest": {
-        "type": "object",
-        "properties": {
-          "destinatario": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "mensagem": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
-    "classeAnterior": "br.com.hubdeservicos.dto.sms.SmsSendResult",
-    "classeAtual": "br.com.hubdeservicos.dto.sms.SmsSendResultBean",
-    "preenchido": {
-      "aceito": true,
-      "idExterno": "valor-sintetico",
-      "codigoProvedor": "valor-sintetico",
-      "erro": "SOLICITACAO_INVALIDA"
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "aceito": false,
-      "idExterno": null,
-      "codigoProvedor": null,
-      "erro": null
-    },
-    "nuloViolacoes": [],
-    "schemas": {
-      "SmsSendResult": {
-        "type": "object",
-        "properties": {
-          "aceito": {
-            "type": "boolean",
-            "exampleSetFlag": false,
-            "types": [
-              "boolean"
-            ]
-          },
-          "idExterno": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "codigoProvedor": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "erro": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ],
-            "enum": [
-              "SOLICITACAO_INVALIDA",
-              "CONFIGURACAO_INDISPONIVEL",
-              "PROVEDOR_INDISPONIVEL",
-              "CREDENCIAIS_AUSENTES",
-              "URL_BASE_AUSENTE",
-              "URL_BASE_INVALIDA",
-              "REMETENTE_AUSENTE",
-              "REMETENTE_NAO_PERMITIDO",
-              "DESTINATARIO_NAO_AUTORIZADO",
-              "DESTINATARIO_INVALIDO",
-              "AUTENTICACAO_RECUSADA_PELO_PROVEDOR",
-              "ACESSO_NEGADO_PELO_PROVEDOR",
-              "LIMITE_DO_PROVEDOR",
-              "REJEITADO_PELO_PROVEDOR",
-              "FALHA_DO_PROVEDOR",
-              "FALHA_DE_CONEXAO",
-              "TIMEOUT",
-              "RESPOSTA_INVALIDA"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
     "classeAnterior": "br.com.hubdeservicos.service.credenciamento.ClienteRecebedorPagarme$DiagnosticoHttp",
     "classeAtual": "br.com.hubdeservicos.service.credenciamento.ClienteRecebedorPagarme$DiagnosticoHttpBean",
     "preenchido": {
@@ -9384,42 +8801,6 @@
         "type": "object",
         "properties": {
           "email": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          }
-        },
-        "exampleSetFlag": false
-      }
-    }
-  },
-  {
-    "classeAnterior": "br.com.hubdeservicos.service.sms.SmsProviderResolver$ProvedorSms",
-    "classeAtual": "br.com.hubdeservicos.service.sms.SmsProviderResolver$ProvedorSmsBean",
-    "preenchido": {
-      "codigo": "valor-sintetico",
-      "nome": "valor-sintetico"
-    },
-    "preenchidoViolacoes": [],
-    "nulo": {
-      "codigo": null,
-      "nome": null
-    },
-    "nuloViolacoes": [],
-    "schemas": {
-      "ProvedorSms": {
-        "type": "object",
-        "properties": {
-          "codigo": {
-            "type": "string",
-            "exampleSetFlag": false,
-            "types": [
-              "string"
-            ]
-          },
-          "nome": {
             "type": "string",
             "exampleSetFlag": false,
             "types": [

@@ -1,28 +1,26 @@
 package br.com.hubdeservicos.controller.app;
 
-import io.swagger.v3.oas.annotations.media.Schema;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Objects;
-
-import br.com.hubdeservicos.dto.sms.SmsSendRequestBean;
-import br.com.hubdeservicos.dto.sms.SmsSendResultBean;
-import br.com.hubdeservicos.persistencia.ConexaoPostgresTeste;
-import br.com.hubdeservicos.service.sms.SmsService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.Executors;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.regex.Pattern;
+import java.util.concurrent.TimeUnit;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,11 +33,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import br.com.hubdeservicos.persistencia.ConexaoPostgresTeste;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @SpringBootTest(properties = "spring.liquibase.enabled=false")
 @AutoConfigureMockMvc
@@ -47,7 +45,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "TESTE_APP_POSTGRES", matches = "true")
 class PerfilAppPostgresTest {
     private static final String ROTA = "/api/v1/app/perfil";
-    private static final String SMS = ROTA + "/telefone/confirmacao";
     private static final String AUT = "/api/v1/app/autenticacao";
     private static final Instant AGORA = Instant.now();
     @Autowired
@@ -56,8 +53,6 @@ class PerfilAppPostgresTest {
     ObjectMapper json;
     @Autowired
     JdbcTemplate jdbc;
-    @MockBean
-    SmsService sms;
     @MockBean
     Clock relogio;
 
@@ -72,82 +67,20 @@ class PerfilAppPostgresTest {
     }
 
     @Test
-    void cadastroProprioCodigoValidoETrocaDeNumero() throws Exception {
+    void cadastroProprioAtualizaTelefoneSemConfirmacaoEImpedeDuplicidade() throws Exception {
         var conta = conta();
         var outra = conta();
         String numero = telefone();
         mvc.perform(get(ROTA)).andExpect(status().isUnauthorized());
         enviar(get(ROTA + "/" + outra.getId()), conta, null).andExpect(status().isForbidden());
         enviar(get(ROTA), conta, null).andExpect(status().isOk()).andExpect(jsonPath("$.pendencias.length()").value(2));
-        enviar(put(ROTA), conta,
-                Map.of("nome", "  Ana  ", "telefone", numero, "id", outra.getId(), "status", "INATIVO",
-                        "situacaoTelefone", "VERIFICADO"))
+        enviar(put(ROTA), conta, Map.of("nome", "Ana", "telefone", numero))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(conta.getId()))
                 .andExpect(jsonPath("$.nome").value("Ana")).andExpect(jsonPath("$.telefone").value("+55" + numero))
-                .andExpect(jsonPath("$.situacaoTelefone").value("PENDENTE"));
-        enviar(put(ROTA), outra, Map.of("telefone", "+55 " + numero)).andExpect(status().isConflict());
-        var smsEnviado = iniciar(conta, numero);
-        enviar(post(SMS + "/validar"), outra, smsEnviado.resposta(smsEnviado.getCodigo()))
-                .andExpect(status().isConflict());
-        enviar(post(SMS + "/validar"), conta, smsEnviado.resposta(smsEnviado.incorreto()))
-                .andExpect(status().isBadRequest());
-        enviar(post(SMS + "/validar"), conta, smsEnviado.resposta(smsEnviado.getCodigo())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.situacaoTelefone").value("VERIFICADO"))
                 .andExpect(jsonPath("$.pendencias").isEmpty());
-        enviar(put(ROTA), outra, Map.of("telefone", numero)).andExpect(status().isConflict());
-        enviar(post(SMS + "/validar"), conta, smsEnviado.resposta(smsEnviado.getCodigo()))
-                .andExpect(status().isConflict());
-        enviar(put(ROTA), conta, Map.of("telefone", "+55 " + numero))
-                .andExpect(jsonPath("$.situacaoTelefone").value("VERIFICADO"));
-        String novoNumero = telefone();
-        enviar(put(ROTA), conta, Map.of("telefone", novoNumero))
-                .andExpect(jsonPath("$.situacaoTelefone").value("PENDENTE"));
-        enviar(get(ROTA), renovar(conta), null).andExpect(jsonPath("$.situacaoTelefone").value("PENDENTE"));
-        when(relogio.instant()).thenReturn(AGORA.plusSeconds(70));
-        var novoEnvio = iniciar(conta, novoNumero);
-        enviar(post(SMS + "/validar"), conta, novoEnvio.resposta(novoEnvio.getCodigo()))
-                .andExpect(jsonPath("$.situacaoTelefone").value("VERIFICADO"));
-        enviar(put(ROTA), conta, Map.of("telefone", ""))
-                .andExpect(jsonPath("$.situacaoTelefone").value("NAO_INFORMADO"));
+        enviar(put(ROTA), outra, Map.of("telefone", "+55 " + numero)).andExpect(status().isConflict());
+        enviar(put(ROTA), conta, Map.of("telefone", "")).andExpect(status().isOk());
         enviar(get(ROTA), outra, null).andExpect(jsonPath("$.nome").doesNotExist());
-    }
-
-    @Test
-    void expiraLimitaTentativasEReenvioEInvalidaDesafioAnterior() throws Exception {
-        var conta = conta();
-        String numero = telefone();
-        var primeiro = iniciar(conta, numero);
-        enviar(post(SMS + "/reenviar"), conta, null).andExpect(status().isTooManyRequests());
-        for (int tentativa = 1; tentativa <= 5; tentativa++) {
-            enviar(post(SMS + "/validar"), conta, primeiro.resposta(primeiro.incorreto()))
-                    .andExpect(tentativa == 5 ? status().isTooManyRequests() : status().isBadRequest());
-        }
-        enviar(post(SMS + "/validar"), conta, primeiro.resposta(primeiro.getCodigo()))
-                .andExpect(status().isTooManyRequests());
-        when(relogio.instant()).thenReturn(AGORA.plusSeconds(70));
-        enviar(post(SMS + "/reenviar"), conta, null).andExpect(status().isOk());
-        when(relogio.instant()).thenReturn(AGORA.plusSeconds(140));
-        var terceiro = iniciar(conta, numero);
-        enviar(put(ROTA), conta, Map.of("telefone", telefone())).andExpect(status().isOk());
-        enviar(post(SMS + "/validar"), conta, terceiro.resposta(terceiro.getCodigo())).andExpect(status().isConflict());
-        when(relogio.instant()).thenReturn(AGORA.plusSeconds(210));
-        var quarto = iniciar(conta, numero);
-        when(relogio.instant()).thenReturn(AGORA.plusSeconds(510));
-        conta = renovar(conta);
-        enviar(post(SMS + "/validar"), conta, quarto.resposta(quarto.getCodigo())).andExpect(status().isGone());
-        iniciar(conta, numero);
-        when(relogio.instant()).thenReturn(AGORA.plusSeconds(590));
-        enviar(post(SMS + "/reenviar"), renovar(conta), null).andExpect(status().isTooManyRequests());
-    }
-
-    @Test
-    void falhaDoProvedorNaoConfirmaNemExpõeCodigo() throws Exception {
-        var conta = conta();
-        when(sms.send(any())).thenReturn(SmsSendResultBean.falha("TESTE", SmsSendResultBean.Erro.FALHA_DE_CONEXAO));
-        enviar(post(SMS), conta, Map.of("telefone", telefone())).andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.codigo").doesNotExist());
-        enviar(get(ROTA), conta, null).andExpect(jsonPath("$.situacaoTelefone").value("PENDENTE"));
-        enviar(post(SMS + "/reenviar"), conta, null).andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -268,24 +201,6 @@ class PerfilAppPostgresTest {
         return enviar(put(ROTA), conta, Map.of("telefone", numero)).andReturn().getResponse().getStatus();
     }
 
-    private EnvioBean iniciar(ContaBean conta, String numero) throws Exception {
-        reset(sms);
-        when(sms.send(any())).thenReturn(SmsSendResultBean.aceito("TESTE", null));
-        JsonNode resposta = corpo(enviar(post(SMS), conta, Map.of("telefone", numero)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.codigo").doesNotExist())
-                .andExpect(jsonPath("$.cadastro.situacaoTelefone").value("PENDENTE")));
-        var captura = ArgumentCaptor.forClass(SmsSendRequestBean.class);
-        verify(sms).send(captura.capture());
-        assertThat(captura.getValue().getDestinatario()).isEqualTo("+55" + numero);
-        var codigo = Pattern.compile("[0-9]{6}").matcher(captura.getValue().getMensagem());
-        assertThat(codigo.find()).isTrue();
-        assertThat(resposta.path("telefoneMascarado").asText()).doesNotContain(numero);
-        EnvioBean envioPreparado = new EnvioBean();
-        envioPreparado.setId(resposta.path("idDesafio").asText());
-        envioPreparado.setCodigo(codigo.group());
-        return envioPreparado;
-    }
-
     private ContaBean conta() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
         var dados = Map.of("email", email, "senha", "Senha-Perfil-App-21!");
@@ -391,61 +306,4 @@ class PerfilAppPostgresTest {
         }
     }
 
-    @Schema(name = "Envio")
-    private static final class EnvioBean {
-        private String id;
-
-        private String codigo;
-
-        public EnvioBean() {
-        }
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public String getCodigo() {
-            return codigo;
-        }
-
-        public void setCodigo(String codigo) {
-            this.codigo = codigo;
-        }
-
-        @Override
-        public boolean equals(Object objeto) {
-            if (this == objeto) {
-                return true;
-            }
-            if (!(objeto instanceof EnvioBean outro)) {
-                return false;
-            }
-            return Objects.equals(id, outro.id) && Objects.equals(codigo, outro.codigo);
-        }
-
-        @Override
-        public int hashCode() {
-            int resultado = 0;
-            resultado = 31 * resultado + Objects.hashCode(id);
-            resultado = 31 * resultado + Objects.hashCode(codigo);
-            return resultado;
-        }
-
-        @Override
-        public String toString() {
-            return "Envio[" + "id=" + id + ", codigo=" + codigo + "]";
-        }
-
-        Map<String, String> resposta(String valor) {
-            return Map.of("idDesafio", id, "codigo", valor);
-        }
-
-        String incorreto() {
-            return codigo.equals("000000") ? "000001" : "000000";
-        }
-    }
 }

@@ -1,6 +1,5 @@
 package br.com.hubdeservicos.android.ui
 
-import br.com.hubdeservicos.android.auth.SituacaoTelefone
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,18 +10,11 @@ import org.junit.Test
 
 class CadastroViewTest {
     @Test
-    fun statusConsideraRascunhoEOEstadoPersistidoDoMesmoNumero() {
-        val salvo = "+5534999999999"
-        val verificado = SituacaoTelefone.VERIFICADO
-        assertEquals(SituacaoTelefone.NAO_INFORMADO, EstadoTelefone.apresentar("", salvo, verificado))
-        assertEquals(verificado, EstadoTelefone.apresentar("(34) 99999-9999", salvo, verificado))
-        assertEquals(SituacaoTelefone.PENDENTE, EstadoTelefone.apresentar("(34) 99999-9998", salvo, verificado))
-        assertEquals(verificado, EstadoTelefone.apresentar(salvo, salvo, verificado))
-        assertEquals(SituacaoTelefone.PENDENTE, EstadoTelefone.apresentar(salvo, salvo, SituacaoTelefone.PENDENTE))
+    fun validaSomenteFormatoDoTelefoneInformado() {
         assertFalse(EstadoTelefone.valido("(34) 999"))
         assertFalse(EstadoTelefone.valido("(04) 99999-9999"))
         assertTrue(EstadoTelefone.valido("(34) 3333-3333"))
-        assertTrue(EstadoTelefone.valido(salvo))
+        assertTrue(EstadoTelefone.valido("+5534999999999"))
     }
 
     @Test

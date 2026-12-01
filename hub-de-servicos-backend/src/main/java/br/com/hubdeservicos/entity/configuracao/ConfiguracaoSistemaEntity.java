@@ -20,8 +20,6 @@ import org.hibernate.generator.EventType;
 @Table(name = "configuracao_sistema")
 public class ConfiguracaoSistemaEntity {
 
-    public static final String SMS_PROVEDOR_ATIVO = "SMS_PROVEDOR_ATIVO";
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)

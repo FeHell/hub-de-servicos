@@ -6,7 +6,6 @@ import org.json.JSONObject
 data class CadastroUsuario(
     val nome: String?,
     val telefone: String?,
-    val situacaoTelefone: SituacaoTelefone,
     val pendencias: List<String>,
     val papeis: Set<PapelUsuario>,
     val remuneracao: Remuneracao,
@@ -18,7 +17,6 @@ data class CadastroUsuario(
             return CadastroUsuario(
                 json.optString("nome").takeUnless { json.isNull("nome") },
                 json.optString("telefone").takeUnless { json.isNull("telefone") },
-                SituacaoTelefone.valueOf(json.getString("situacaoTelefone")),
                 List(pendencias.length()) { pendencias.getString(it) },
                 json.optJSONArray("papeis")?.let { lista ->
                     PapelUsuario.entries.filter { papel -> (0 until lista.length()).any { lista.getString(it) == papel.name } }.toSet()
@@ -49,16 +47,5 @@ data class Municipio(val codigoIbge: Int, val nome: String, val uf: String, val 
     companion object {
         internal fun de(json: JSONObject) = Municipio(json.getInt("codigoIbge"), json.getString("nome"),
             json.getString("uf"), json.optBoolean("manual"))
-    }
-}
-
-enum class SituacaoTelefone { NAO_INFORMADO, PENDENTE, VERIFICADO }
-
-data class DesafioTelefone(val id: String, val telefoneMascarado: String, val cadastro: CadastroUsuario) {
-    companion object {
-        internal fun de(json: JSONObject) = DesafioTelefone(
-            json.getString("idDesafio"), json.getString("telefoneMascarado"),
-            CadastroUsuario.de(json.getJSONObject("cadastro"))
-        )
     }
 }
