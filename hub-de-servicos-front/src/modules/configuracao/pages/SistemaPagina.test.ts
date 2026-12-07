@@ -41,6 +41,60 @@ beforeEach(() => {
   })
 })
 
+it('edita e recarrega a configuração do Firebase Android por ambiente', async () => {
+  const codigo = 'FIREBASE_ANDROID'
+  const projetoDev = 'firebase.android.dev.projectId'
+  const projetoProd = 'firebase.android.prod.projectId'
+  const envioProd = 'firebase.android.prod.enabled'
+  const valores: Record<string, string> = {
+    [projetoDev]: 'hub-servicos-99932',
+    'firebase.android.dev.enabled': 'false',
+    [projetoProd]: '',
+    [envioProd]: 'false',
+  }
+  const firebase = () => ({
+    servico: codigo,
+    configuracoes: Object.entries(valores).map(([chave, valor]) => ({
+      chave,
+      valor: valor || undefined,
+      configurada: Boolean(valor),
+      sensivel: false,
+      status: 'ATIVO',
+    })),
+  })
+  listarServicos.mockResolvedValue([stone(), firebase()])
+  consultarServico.mockImplementation(async (servico) =>
+    servico === codigo ? firebase() : stone(),
+  )
+  atualizarServico.mockImplementation(async (_, alterados) => {
+    Object.assign(valores, alterados)
+    return firebase()
+  })
+
+  const pagina = mount(SistemaPagina)
+  await flushPromises()
+  const form = pagina.get('form[aria-labelledby=servico-firebase-android]')
+  const idDev = '#servico-firebase-android-dev-projectid'
+  const idProd = '#servico-firebase-android-prod-projectid'
+  const toggleProd = '#servico-firebase-android-prod-enabled'
+  expect(form.text()).toContain('Firebase Cloud Messaging (Android)')
+  expect(form.get<HTMLInputElement>(idDev).element.value).toBe('hub-servicos-99932')
+  expect(form.get<HTMLSelectElement>(toggleProd).element.value).toBe('false')
+  await form.get(idProd).setValue('hub-prod-teste')
+  await form.get(toggleProd).setValue('true')
+  await form.trigger('submit')
+  await flushPromises()
+
+  expect(atualizarServico).toHaveBeenCalledExactlyOnceWith(codigo, {
+    [projetoProd]: 'hub-prod-teste',
+    [envioProd]: 'true',
+  })
+  expect(form.get<HTMLInputElement>(idProd).element.value).toBe('hub-prod-teste')
+  expect(form.get<HTMLSelectElement>(toggleProd).element.value).toBe('true')
+  expect(form.get<HTMLInputElement>(idDev).element.value).toBe('hub-servicos-99932')
+  pagina.unmount()
+})
+
 it('edita um único DEV_MODE global e separa as sete configurações Stone por ambiente', async () => {
   const identificadores = [
     'stone.dev.accountId',
@@ -87,7 +141,7 @@ it('carrega o toggle desligado e edita a chave PROD quando ela faz parte do cat�
   consultarDevMode.mockResolvedValue({ devMode: false })
   alterarDevMode.mockResolvedValue({ devMode: true })
   let valor = 'credencial-producao-de-teste'
-  consultarServico.mockResolvedValue({
+  consultarServico.mockImplementation(async () => ({
     servico: 'STONE',
     configuracoes: [
       ...stone().configuracoes,
@@ -99,7 +153,7 @@ it('carrega o toggle desligado e edita a chave PROD quando ela faz parte do cat�
         status: 'ATIVO',
       },
     ],
-  })
+  }))
   atualizarServico.mockImplementation(async (_, valores) => {
     valor = valores['stone.prod.secretKey']
   })
@@ -232,9 +286,7 @@ describe('credenciais dos serviços', () => {
     }
   })
 
-  it.each([
-    ['STONE', 'stone.dev.secretKey', '#servico-stone-dev-secretkey'],
-  ] as const)(
+  it.each([['STONE', 'stone.dev.secretKey', '#servico-stone-dev-secretkey']] as const)(
     'cadastra, substitui e recupera a chave de %s ao reabrir',
     async (codigo, campo, seletor) => {
       let salva: string | undefined

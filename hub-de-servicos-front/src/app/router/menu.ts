@@ -45,6 +45,35 @@ export const atalhosMenu: TelaMenu[] = [
 
 export const gruposMenu: GrupoMenu[] = [
   {
+    id: 'marketing',
+    titulo: 'Marketing',
+    icone: 'grafico',
+    telas: [
+      {
+        nome: 'marketing-mensagens',
+        caminho: 'marketing/mensagens',
+        titulo: 'Notificações push',
+        icone: 'grafico',
+        componente: () => import('@/modules/marketing/pages/MensagensPushPesquisa.vue'),
+        internas: [
+          {
+            nome: 'marketing-mensagem-nova',
+            caminho: 'marketing/mensagens/nova',
+            titulo: 'Nova mensagem',
+            componente: () => import('@/modules/marketing/pages/MensagemPushEdicao.vue'),
+          },
+          {
+            nome: 'marketing-mensagem-editar',
+            caminho: 'marketing/mensagens/:id/editar',
+            titulo: 'Editar mensagem',
+            componente: () => import('@/modules/marketing/pages/MensagemPushEdicao.vue'),
+          },
+        ],
+        permissao: administrar,
+      },
+    ],
+  },
+  {
     id: 'cadastros',
     titulo: 'Cadastros',
     icone: 'cadastros',

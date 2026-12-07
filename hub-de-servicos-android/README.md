@@ -13,13 +13,21 @@ O app usa os endpoints de cadastro, login, renovação, identidade e logout em `
 
 Para um aparelho conectado por USB com depuração habilitada, use `adb reverse tcp:8080 tcp:8080` e gere a variante debug com `./gradlew assembleDebug -PhubApiUrl=http://localhost:8080`. Instale o APK com `adb install -r app/build/outputs/apk/debug/app-debug.apk`. O HTTP local fica limitado à variante de debug e aos endereços de desenvolvimento. Configure `-PhubApiUrl=https://...` para um backend HTTPS.
 
+## Firebase Cloud Messaging
+
+O módulo `app` usa `app/google-services.json` para configurar o Firebase Cloud Messaging (FCM). O arquivo corresponde ao pacote `br.com.hubdeservicos.android`. Para trocar o projeto Firebase, registre esse mesmo pacote no projeto de destino e substitua o arquivo pelo download da configuração Android. As credenciais de envio pertencem ao backend.
+
+A geração automática do token continua desativada no manifesto. Após login ou restauração de sessão, o app solicita um token FCM e registra a instalação autenticada com `PUT /api/v1/app/notificacoes/fcm`. A renovação de token usa o mesmo endpoint. Antes do logout, o app tenta desativar o vínculo com `DELETE` na mesma rota. O corpo contém somente `{"token":"..."}`; o token não é salvo em preferências nem exibido em logs.
+
+No Android 13 ou posterior, o app solicita permissão de notificações ao entrar na Home. Se a permissão for negada, a instalação permanece registrada, mas o sistema não exibe a notificação. O app cria o canal **Atualizações do Conecta Cheff** e também apresenta mensagens recebidas enquanto está aberto. Para conferir o processamento do arquivo Firebase pelo Gradle, execute `./gradlew :app:processDebugGoogleServices`.
+
 ## Build e testes
 
 ```sh
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
-APK gerado em `app/build/outputs/apk/debug/app-debug.apk`. Os testes JVM cobrem as chamadas HTTP e a restauração, rotação e revogação de sessão. O teste real de integração é opcional. Defina `HUB_ANDROID_API_TESTE` com a origem de uma instância dedicada a testes antes de executar `testDebugUnitTest`. Ele cria uma conta de teste e valida o fluxo completo com o backend.
+APK gerado em `app/build/outputs/apk/debug/app-debug.apk`. Os testes JVM cobrem as chamadas HTTP de registro e desativação do token, além da restauração, rotação e revogação de sessão. O teste real de integração é opcional. Defina `HUB_ANDROID_API_TESTE` com a origem de uma instância dedicada a testes antes de executar `testDebugUnitTest`. Ele cria uma conta de teste e valida o fluxo completo com o backend.
 
 A Home oferece seleção independente de Empresa e Trabalhador e mostra o município quando a localização aproximada é autorizada. O app identifica município e UF com o geocoder do Android e envia apenas esses nomes ao backend, que resolve o código do IBGE e o horário da observação. É possível atualizar a cidade na Home, e o acesso ao app continua disponível sem permissão. Use o backend com as migrations de preferências cadastrais aplicadas para testar a persistência dos papéis, da remuneração e do município.
 

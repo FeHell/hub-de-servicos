@@ -61,6 +61,7 @@ it('mostra grupos autorizados e mantém o submenu selecionado na edição', asyn
       },
       { path: '/configuracoes/sistema', name: 'configuracoes-sistema', component: componente },
       { path: '/relatorios/dashboard-usuarios', name: 'dashboard-usuarios', component: componente },
+      { path: '/marketing/mensagens', name: 'marketing-mensagens', component: componente },
     ],
   })
   await router.push('/')
@@ -76,6 +77,7 @@ it('mostra grupos autorizados e mantém o submenu selecionado na edição', asyn
   expect(painel.find(configuracoes).exists()).toBe(false)
   await painel.setProps({ permissoes: ['PLATAFORMA_ADMINISTRAR'] })
   expect(painel.get('#submenu-configuracoes a').text()).toBe('Sistema')
+  expect(painel.get('#submenu-marketing a').text()).toBe('Notificações push')
   const grupo = painel.get(cadastros)
   await grupo.trigger('click')
   expect(grupo.attributes('aria-expanded')).toBe('true')

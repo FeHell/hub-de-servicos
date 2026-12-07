@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="6-configuracao-firebase-android" author="sistema">
+        <sql>
+            INSERT INTO configuracao_sistema (id, servico, chave, valor, tipo, status, sensivel) VALUES
+                ('4e4f4b3d-128e-43a3-b70d-0758ebf22501', 'FIREBASE_ANDROID', 'firebase.android.dev.projectId', 'hub-servicos-99932', 'TEXTO', 'ATIVO', false),
+                ('4e4f4b3d-128e-43a3-b70d-0758ebf22502', 'FIREBASE_ANDROID', 'firebase.android.dev.enabled', 'false', 'BOOLEANO', 'ATIVO', false),
+                ('4e4f4b3d-128e-43a3-b70d-0758ebf22503', 'FIREBASE_ANDROID', 'firebase.android.prod.projectId', '', 'TEXTO', 'ATIVO', false),
+                ('4e4f4b3d-128e-43a3-b70d-0758ebf22504', 'FIREBASE_ANDROID', 'firebase.android.prod.enabled', 'false', 'BOOLEANO', 'ATIVO', false);
+        </sql>
+    </changeSet>
+</databaseChangeLog>

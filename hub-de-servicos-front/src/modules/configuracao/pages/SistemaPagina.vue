@@ -12,6 +12,7 @@ const carregandoServicos = ref(false)
 const erroServicos = ref('')
 const titulos: Record<string, string> = {
   STONE: 'Stone / Pagar.me — Integração financeira',
+  FIREBASE_ANDROID: 'Firebase Cloud Messaging (Android)',
 }
 const campos: Record<string, string> = {
   'stone.dev.accountId': 'ID da conta',
@@ -22,6 +23,10 @@ const campos: Record<string, string> = {
   'stone.prod.publicKey': 'Chave pública',
   'stone.prod.secretKey': 'Chave secreta',
   'stone.prod.recipientMaster': 'ID do recebedor principal',
+  'firebase.android.dev.projectId': 'ID do projeto Firebase',
+  'firebase.android.dev.enabled': 'Envio de notificações',
+  'firebase.android.prod.projectId': 'ID do projeto Firebase',
+  'firebase.android.prod.enabled': 'Envio de notificações',
 }
 
 async function carregarServicos() {
@@ -42,10 +47,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <CabecalhoPagina
-    titulo="Sistema"
-    descricao="Gerencie as configurações dos serviços externos."
-  />
+  <CabecalhoPagina titulo="Sistema" descricao="Gerencie as configurações dos serviços externos." />
 
   <AmbienteGlobalFormulario />
 

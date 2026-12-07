@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
+import CampoSelecao from '@/components/ui/CampoSelecao.vue'
 import CampoTexto from '@/components/ui/CampoTexto.vue'
 import { ErroApi } from '@/services/clienteHttp'
 import { useConfiguracaoApi, type ServicoExterno } from '../services/configuracaoApi'
@@ -11,24 +12,25 @@ const props = defineProps<{
   rotulos: Record<string, string>
 }>()
 const api = useConfiguracaoApi()
+const firebaseAndroid = computed(() => props.servico === 'FIREBASE_ANDROID')
 const detalhe = ref<ServicoExterno>()
 const campos = computed(
   () => detalhe.value?.configuracoes.filter(({ chave }) => props.rotulos[chave]) ?? [],
 )
-const grupos = computed(() =>
-  props.servico === 'STONE'
-    ? [
-        {
-          titulo: 'Desenvolvimento (DEV)',
-          campos: campos.value.filter(({ chave }) => chave.startsWith('stone.dev.')),
-        },
-        {
-          titulo: 'Produção (PROD)',
-          campos: campos.value.filter(({ chave }) => chave.startsWith('stone.prod.')),
-        },
-      ]
-    : [{ titulo: '', campos: campos.value }],
-)
+const grupos = computed(() => {
+  const prefixo = firebaseAndroid.value ? 'firebase.android' : 'stone'
+  return [
+    { ambiente: 'dev', titulo: 'Desenvolvimento (DEV)' },
+    { ambiente: 'prod', titulo: 'Produção (PROD)' },
+  ].map(({ ambiente, titulo }) => ({
+    titulo,
+    campos: campos.value.filter(({ chave }) => chave.startsWith(`${prefixo}.${ambiente}.`)),
+  }))
+})
+const opcoesEnvio = [
+  { valor: 'false', texto: 'Desativado' },
+  { valor: 'true', texto: 'Ativado' },
+]
 const entradas = ref<Record<string, string>>({})
 const carregando = ref(false)
 const erroConsulta = ref('')
@@ -79,12 +81,15 @@ async function salvar() {
     aviso.value = 'Configurações salvas.'
     await carregar()
   } catch (falha) {
-    erro.value =
-      falha instanceof ErroApi && falha.status === 503
-        ? 'Configure a chave mestra no backend antes de salvar a credencial.'
-        : falha instanceof ErroApi && falha.status === 400
-          ? 'Confira os dados informados para este ambiente.'
-          : 'Não foi possível salvar as configurações do serviço.'
+    erro.value = 'Não foi possível salvar as configurações do serviço.'
+    if (falha instanceof ErroApi && falha.status === 400) {
+      erro.value = firebaseAndroid.value
+        ? 'Confira o ID do projeto. Ele é obrigatório para ativar o envio neste ambiente.'
+        : 'Confira os dados informados para este ambiente.'
+    }
+    if (falha instanceof ErroApi && falha.status === 503 && !firebaseAndroid.value) {
+      erro.value = 'Configure a chave mestra no backend antes de salvar a credencial.'
+    }
   } finally {
     salvando.value = false
   }
@@ -107,7 +112,16 @@ async function salvar() {
     <div v-for="grupo in grupos" v-show="grupo.campos.length" :key="grupo.titulo" class="grupo">
       <h4 v-if="grupo.titulo">{{ grupo.titulo }}</h4>
       <div v-for="campo in grupo.campos" :key="campo.chave" class="configuracao-campo">
+        <CampoSelecao
+          v-if="firebaseAndroid && campo.chave.endsWith('.enabled')"
+          :id="id(campo.chave)"
+          v-model="entradas[campo.chave]"
+          :rotulo="rotulos[campo.chave] ?? 'Configuração'"
+          :opcoes="opcoesEnvio"
+          :disabled="salvando || campo.status !== 'ATIVO'"
+        />
         <CampoTexto
+          v-else
           :id="id(campo.chave)"
           v-model="entradas[campo.chave]"
           :rotulo="rotulos[campo.chave] ?? 'Configuração'"
@@ -140,9 +154,15 @@ async function salvar() {
       Para substituir uma chave secreta, informe a nova chave. Deixar o campo vazio mantém a chave
       salva.
     </p>
+    <p v-if="firebaseAndroid && detalhe && campos.length" class="estado">
+      A preferência será usada quando o envio de notificações estiver disponível.
+    </p>
+    <p v-if="firebaseAndroid && detalhe && !campos.length" class="erro" role="alert">
+      Configurações do Firebase indisponíveis.
+    </p>
     <p v-if="erro" class="erro" role="alert">{{ erro }}</p>
     <p v-if="aviso" role="status">{{ aviso }}</p>
-    <div v-if="detalhe">
+    <div v-if="detalhe && campos.length">
       <BotaoBase
         tipo="submit"
         :desabilitado="Object.keys(alteracoes).length === 0"

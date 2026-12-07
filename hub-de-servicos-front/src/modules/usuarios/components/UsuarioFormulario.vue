@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { traduzirEnum } from '@/shared/traducoes/enums'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import BotaoBase from '@/components/ui/BotaoBase.vue'

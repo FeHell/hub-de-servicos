@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="7-marketing-campanhas-push" author="sistema">
+        <createTable tableName="instalacao_push">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" primaryKeyName="pk_instalacao_push" nullable="false"/>
+            </column>
+            <column name="id_usuario" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_aplicacao" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="token_fcm" type="varchar(2048)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_instalacao_push_token"/>
+            </column>
+            <column name="plataforma" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ativo" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="criado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="atualizado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="instalacao_push" baseColumnNames="id_usuario"
+            constraintName="fk_instalacao_push_usuario" referencedTableName="usuario" referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="instalacao_push" baseColumnNames="id_aplicacao"
+            constraintName="fk_instalacao_push_aplicacao" referencedTableName="aplicacao" referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <createIndex tableName="instalacao_push" indexName="idx_instalacao_push_publico">
+            <column name="id_aplicacao"/>
+            <column name="ativo"/>
+            <column name="id_usuario"/>
+        </createIndex>
+
+        <createTable tableName="mensagem_marketing">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" primaryKeyName="pk_mensagem_marketing" nullable="false"/>
+            </column>
+            <column name="titulo" type="varchar(120)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="conteudo" type="text">
+                <constraints nullable="false"/>
+            </column>
+            <column name="publico" type="varchar(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_autor" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="criado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="atualizado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="mensagem_marketing" baseColumnNames="id_autor"
+            constraintName="fk_mensagem_marketing_autor" referencedTableName="usuario" referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <createIndex tableName="mensagem_marketing" indexName="idx_mensagem_marketing_atualizado">
+            <column name="atualizado_em" descending="true"/>
+        </createIndex>
+
+        <createTable tableName="disparo_push">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" primaryKeyName="pk_disparo_push" nullable="false"/>
+            </column>
+            <column name="id_mensagem" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_solicitante" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="titulo" type="varchar(120)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="conteudo" type="text">
+                <constraints nullable="false"/>
+            </column>
+            <column name="publico" type="varchar(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="solicitado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="concluido_em" type="timestamp with time zone"/>
+            <column name="total_destinatarios" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="total_aceitos" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="total_falhas" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="erro_resumo" type="text"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="disparo_push" baseColumnNames="id_mensagem"
+            constraintName="fk_disparo_push_mensagem" referencedTableName="mensagem_marketing" referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <addForeignKeyConstraint baseTableName="disparo_push" baseColumnNames="id_solicitante"
+            constraintName="fk_disparo_push_solicitante" referencedTableName="usuario" referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <createIndex tableName="disparo_push" indexName="idx_disparo_push_mensagem_data">
+            <column name="id_mensagem"/>
+            <column name="solicitado_em" descending="true"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="disparo_push"/>
+            <dropTable tableName="mensagem_marketing"/>
+            <dropTable tableName="instalacao_push"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

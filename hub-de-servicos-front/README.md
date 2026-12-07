@@ -28,6 +28,7 @@ Use `.env.example` como referência. `VITE_APLICACAO_NOME` define o nome exibido
 - `src/app` contém configuração, rotas e o layout autenticado.
 - `src/modules/autenticacao` contém a página de login, os contratos, o serviço da API e o estado da sessão.
 - `src/modules/inicio` contém a tela inicial autenticada.
+- `src/modules/marketing` contém pesquisa, edição, histórico e disparo de notificações push.
 - `src/components` reúne os botões, campos, ícones e a navegação reutilizáveis.
 - `src/styles/tokens` centraliza tipografia, espaçamentos, raios, transições e o breakpoint.
 - `src/styles/themes` define as cores do tema.

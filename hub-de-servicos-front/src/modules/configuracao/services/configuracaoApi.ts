@@ -1,4 +1,6 @@
 import { useAutenticacao } from '@/modules/autenticacao/stores/autenticacao'
+import type { ValorEnum } from '@/shared/traducoes/enums'
+
 export interface ConfiguracaoExterna {
   chave: string
   configurada: boolean

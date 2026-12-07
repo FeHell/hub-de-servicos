@@ -55,6 +55,12 @@ class SessaoApp(private val api: AutenticacaoApi, private val armazenamento: Arm
         }
     }
 
+    fun registrarTokenPush(token: String) =
+        autenticado { api.registrarTokenPush(it, token) }
+
+    fun desativarTokenPush(token: String) =
+        autenticado { api.desativarTokenPush(it, token) }
+
     fun sair() {
         val atual = tokenAcesso ?: renovar() ?: return
         try {

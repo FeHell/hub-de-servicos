@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services'
 }
 
 def apiUrl = providers.gradleProperty('hubApiUrl')
@@ -45,6 +46,7 @@ kotlin {
 }
 
 dependencies {
+    implementation 'com.google.firebase:firebase-messaging:26.0.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20180813'
     androidTestImplementation files(

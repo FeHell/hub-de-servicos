@@ -42,4 +42,6 @@
     <include file="credenciamento/exclusao-formulario.xml" relativeToChangelogFile="true"/>
     <include file="cartao/carteira-tokenizada.xml" relativeToChangelogFile="true"/>
     <include file="remover-sms.xml" relativeToChangelogFile="true"/>
+    <include file="configuracao/firebase-android.xml" relativeToChangelogFile="true"/>
+    <include file="marketing/campanhas-push.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

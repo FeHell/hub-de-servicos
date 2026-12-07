@@ -69,6 +69,19 @@ class SessaoAppTest {
         assertNull(armazenamento.token)
     }
 
+    @Test
+    fun registraEDesativaTokenPushNaSessaoAutenticada() {
+        val api = ApiDeTeste()
+        val sessao = SessaoApp(api, Memoria())
+        sessao.entrar(api.usuario.email, "senha")
+
+        sessao.registrarTokenPush("fcm-token")
+        sessao.desativarTokenPush("fcm-token")
+
+        assertEquals(listOf("jwt-login:fcm-token"), api.tokensPushRegistrados)
+        assertEquals(listOf("jwt-login:fcm-token"), api.tokensPushDesativados)
+    }
+
     private class Memoria(var token: String? = null) : ArmazenamentoSessao {
         override fun ler() = token
         override fun gravar(atualizacao: String) { token = atualizacao }
@@ -82,6 +95,8 @@ class SessaoAppTest {
         var acessoConsultado: String? = null
         var acessoExpirado: String? = null
         val saidas = mutableListOf<String>()
+        val tokensPushRegistrados = mutableListOf<String>()
+        val tokensPushDesativados = mutableListOf<String>()
 
         override fun cadastrar(email: String, senha: String) = usuario
         override fun entrar(email: String, senha: String) = Acesso(Tokens("jwt-login", "refresh-login"), usuario)
@@ -94,6 +109,12 @@ class SessaoAppTest {
             if (acesso == acessoExpirado) throw FalhaApi(401)
             acessoConsultado = acesso
             return usuario
+        }
+        override fun registrarTokenPush(acesso: String, token: String) {
+            tokensPushRegistrados.add("$acesso:$token")
+        }
+        override fun desativarTokenPush(acesso: String, token: String) {
+            tokensPushDesativados.add("$acesso:$token")
         }
         override fun sair(acesso: String) {
             saidas.add(acesso)

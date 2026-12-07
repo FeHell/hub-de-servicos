@@ -28,6 +28,8 @@ class ApiAutenticacaoTest {
                 Caso("POST $prefixo/login", 401, "{}"),
                 Caso("POST $prefixo/renovar", 200, tokens, campo = "tokenAtualizacao" to "refresh"),
                 Caso("GET $prefixo/eu", 200, usuario, autenticado = true),
+                Caso("PUT /api/v1/app/notificacoes/fcm", 204, "", campo = "token" to "fcm-token-teste", autenticado = true),
+                Caso("DELETE /api/v1/app/notificacoes/fcm", 204, "", campo = "token" to "fcm-token-teste", autenticado = true),
                 Caso("POST $prefixo/logout", 204, "", autenticado = true),
                 Caso("GET $recebedor", 200, """{"ambiente":"DEV","situacao":"NAO_ENVIADO","pendencias":[]}""",
                     autenticado = true),
@@ -102,6 +104,8 @@ class ApiAutenticacaoTest {
                 assertEquals(401, assertThrows(FalhaApi::class.java) { api.entrar(email, "incorreta") }.status)
                 assertEquals("jwt", api.renovar("refresh").acesso)
                 assertEquals(email, api.consultar("jwt").email)
+                api.registrarTokenPush("jwt", "fcm-token-teste")
+                api.desativarTokenPush("jwt", "fcm-token-teste")
                 api.sair("jwt")
                 val provedor = ProvedorCredenciamento.STONE
                 assertEquals(AmbienteRecebedor.DEV, api.consultarRecebedor("jwt", provedor).ambiente)

@@ -2920,7 +2920,8 @@
               "string"
             ],
             "enum": [
-              "STONE"
+              "STONE",
+              "FIREBASE_ANDROID"
             ]
           },
           "configuracoes": {

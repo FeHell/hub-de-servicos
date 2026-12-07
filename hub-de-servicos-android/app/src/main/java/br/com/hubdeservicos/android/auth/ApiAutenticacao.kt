@@ -28,6 +28,8 @@ interface AutenticacaoApi {
     fun entrar(email: String, senha: String): Acesso
     fun renovar(atualizacao: String): Tokens
     fun consultar(acesso: String): Usuario
+    fun registrarTokenPush(acesso: String, token: String)
+    fun desativarTokenPush(acesso: String, token: String)
     fun sair(acesso: String)
 }
 
@@ -56,6 +58,14 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
 
     override fun consultar(acesso: String): Usuario =
         usuario(requisicao("GET", "/eu", acesso = acesso))
+
+    override fun registrarTokenPush(acesso: String, token: String) {
+        requisicao("PUT", "/notificacoes/fcm", JSONObject().put("token", token), acesso, perfil = true)
+    }
+
+    override fun desativarTokenPush(acesso: String, token: String) {
+        requisicao("DELETE", "/notificacoes/fcm", JSONObject().put("token", token), acesso, perfil = true)
+    }
 
     override fun sair(acesso: String) {
         requisicao("POST", "/logout", acesso = acesso)

@@ -1,8 +1,10 @@
 package br.com.hubdeservicos.android.ui
 
 import android.animation.ValueAnimator
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +26,8 @@ import android.widget.ScrollView
 import br.com.hubdeservicos.android.HubApplication
 import br.com.hubdeservicos.android.R
 
+private const val PEDIDO_PERMISSAO_NOTIFICACOES = 7301
+
 class MainActivity : Activity() {
     private val model by lazy { (application as HubApplication).autenticacao }
     private lateinit var localizacao: LocalizacaoHome
@@ -37,6 +41,7 @@ class MainActivity : Activity() {
     private var formularioCartao: CartaoCreditoView? = null
     private var callbackVoltar: OnBackInvokedCallback? = null
     private var confirmacaoSaida: AlertDialog? = null
+    private var pediuPermissaoNotificacoes = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,6 +188,17 @@ class MainActivity : Activity() {
             }
         }
         if (mudouTela) animarEntrada(animar)
+        if (mudouTela && estado.tela == Tela.HOME) pedirPermissaoNotificacoes()
+    }
+
+    private fun pedirPermissaoNotificacoes() {
+        val preferencias = getSharedPreferences("permissoes_notificacao", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT < 33 || pediuPermissaoNotificacoes ||
+            preferencias.getBoolean("solicitada", false) ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        pediuPermissaoNotificacoes = true
+        preferencias.edit().putBoolean("solicitada", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), PEDIDO_PERMISSAO_NOTIFICACOES)
     }
 
     private fun animarEntrada(animar: Boolean) {

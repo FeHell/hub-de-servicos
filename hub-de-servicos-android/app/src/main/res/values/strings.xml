@@ -108,6 +108,9 @@
     <string name="cartao_remover_titulo">Remover cartão?</string>
     <string name="cartao_remover_confirmacao">O cartão %1$s final %2$s será removido da carteira da empresa.</string>
     <string name="cartao_excluido">Cartão removido com sucesso.</string>
+    <string name="notificacao_canal_id">conecta_cheff_marketing</string>
+    <string name="notificacao_canal_nome">Atualizações do Conecta Cheff</string>
+    <string name="notificacao_canal_descricao">Avisos e novidades para a sua conta.</string>
     <string name="cred_cep">CEP</string>
     <string name="cred_cnpj">CNPJ</string>
     <string name="cred_modalidade">Quem vai receber?</string>

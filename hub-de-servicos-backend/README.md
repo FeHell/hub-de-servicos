@@ -157,6 +157,22 @@ A autorização das rotas exige `PLATAFORMA_ADMINISTRAR` na aplicação reservad
 | `GET /api/v1/admin/configuracoes/servicos/{servico}` | Consulta configurações do serviço. A resposta usa `Cache-Control: no-store`. |
 | `PUT /api/v1/admin/configuracoes/servicos/{servico}` | Atualiza os valores enviados no objeto `valores`. Campos secretos vazios preservam os valores existentes. |
 
+### Firebase Cloud Messaging para Android
+
+Em **Configurações → Sistema → Firebase Cloud Messaging (Android)**, informe o ID do projeto Firebase e a preferência de envio em DEV e PROD. O ID deve corresponder ao projeto usado pelo app Android no ambiente. O changeset `6-configuracao-firebase-android` preenche DEV com `hub-servicos-99932` e deixa PROD sem ID. A preferência inicia desativada nos dois ambientes e exige um ID válido para ser ativada.
+
+As opções ficam em `configuracao_sistema` e são administradas por `GET` e `PUT /api/v1/admin/configuracoes/servicos/FIREBASE_ANDROID`. O backend usa o projeto e a ativação do ambiente selecionado em `DEV_MODE`. A autenticação do servidor usa Application Default Credentials. Fora do Google Cloud, configure `GOOGLE_APPLICATION_CREDENTIALS` apontando para um arquivo de conta de serviço com permissão de envio do Firebase Cloud Messaging. Mantenha esse arquivo fora do repositório e não use `google-services.json` como credencial de servidor.
+
+### Marketing e envio de push
+
+O changeset `7-marketing-campanhas-push` cria `instalacao_push`, `mensagem_marketing` e `disparo_push`. O painel **Marketing → Notificações push** permite pesquisar mensagens por texto/público, editar conteúdo já enviado e iniciar novos disparos. Cada envio salva um retrato independente do título, texto e público para preservar o histórico.
+
+As rotas administrativas sob `/api/v1/admin/marketing/mensagens` permitem listar, criar, consultar, atualizar e consultar o histórico paginado de disparos. Elas exigem `PLATAFORMA_ADMINISTRAR`. O envio imediato é `POST /api/v1/admin/marketing/mensagens/{id}/disparos`; o resultado distingue envio aceito, parcial, falha e público sem destinatários. “Aceito” representa a resposta do FCM, não a confirmação de exibição no aparelho.
+
+O app registra o token da instalação autenticada com `PUT /api/v1/app/notificacoes/fcm` e corpo `{"token":"<token FCM>"}`. Ao sair, tenta desativá-lo com `DELETE` na mesma rota e o mesmo corpo antes de revogar a sessão. A tabela mantém vários tokens por usuário, evita tokens duplicados e não expõe o token à área administrativa. **Todos** seleciona instalações Android ativas de contas e vínculos de app ativos; **Empresas** e **Trabalhadores** aplicam adicionalmente as concessões de perfil correspondentes.
+
+O backend divide os destinatários em lotes FCM de até 500 tokens e desativa tokens que o provedor identifica como não registrados. Até as instalações autenticadas se registrarem, o painel informa que não há destinatários. O serviço também depende da ativação Firebase no ambiente e das credenciais ADC corretas.
+
 ## Cadastro e sessão do aplicativo
 
 O changeset `2-aplicacao-app-publica` insere `hub-de-servicos-app` na tabela `aplicacao`. O cadastro cria uma conta em `usuario` e um vínculo ativo em `usuario_aplicacao`, na mesma transação. O campo obrigatório `login` recebe um identificador interno. O e-mail é a credencial de identificação do aplicativo e deve ser único sem distinção de caixa. A senha tem pelo menos 12 caracteres e no máximo 72 bytes em UTF-8. O cadastro não exige telefone, documento ou escolha de perfil.
@@ -214,7 +230,7 @@ O catálogo versionado `municipios-ibge.csv` foi extraído da [API de Localidade
 
 O changeset de unificação preserva as concessões administrativas e agrega as seleções positivas antigas do aplicativo. Depois da migration, reinicie o backend para que a execução passe a consultar apenas `usuario_permissao_plataforma`.
 
-Consulte o [planejamento de notificações push](docs/planejamento-notificacoes-push.md).
+O [planejamento de notificações de oportunidades](docs/planejamento-notificacoes-push.md) continua descrevendo uma etapa futura, separada das campanhas administrativas de Marketing.
 
 ## Ambiente global e credenciamento empresarial
 

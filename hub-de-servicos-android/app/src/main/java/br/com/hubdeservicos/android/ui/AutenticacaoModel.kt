@@ -72,13 +72,15 @@ data class Estado(
 }
 
 class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: PerfilApi,
-                        private val apiCredenciamento: CredenciamentoApi) {
+                        private val apiCredenciamento: CredenciamentoApi,
+                        private val buscarTokenPush: (((String) -> Unit) -> Unit) = {}) {
     private val fila = Executors.newSingleThreadExecutor()
     private val filaCep = Executors.newSingleThreadExecutor()
     private val viaCep = ViaCep()
     private val principal = Handler(Looper.getMainLooper())
     private var observador: ((Estado) -> Unit)? = null
     private var estado = Estado()
+    @Volatile private var tokenPushAtual: String? = null
 
     init {
         restaurar()
@@ -87,6 +89,14 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     fun observar(novoObservador: ((Estado) -> Unit)?) {
         observador = novoObservador
         novoObservador?.invoke(estado)
+    }
+
+    fun tokenPushAtualizado(token: String) {
+        if (token.isBlank()) return
+        tokenPushAtual = token
+        fila.execute {
+            runCatching { sessao.registrarTokenPush(token) }
+        }
     }
 
     fun editarEmail(email: String) {
@@ -396,11 +406,14 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             remuneracao = perfil.remuneracao.takeIf { PapelUsuario.TRABALHADOR in perfil.papeis })
 
     fun sair() = executar {
+        tokenPushAtual?.let { token -> runCatching { sessao.desativarTokenPush(token) } }
         sessao.sair()
+        tokenPushAtual = null
         Estado(Tela.LOGIN)
     }
 
     private fun home(usuario: Usuario): Estado = try {
+        runCatching { buscarTokenPush(::tokenPushAtualizado) }
         val perfil = consultarPerfil()
         Estado(Tela.HOME, usuario = usuario, perfil = perfil)
     } catch (falha: FalhaApi) {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "204888433920",
+    "project_id": "hub-servicos-99932",
+    "storage_bucket": "hub-servicos-99932.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:204888433920:android:19881c489d32c566afffe5",
+        "android_client_info": {
+          "package_name": "br.com.hubdeservicos.android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPorSPqGCPVkle3WeT_PBzvu3BK6nSL2g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
