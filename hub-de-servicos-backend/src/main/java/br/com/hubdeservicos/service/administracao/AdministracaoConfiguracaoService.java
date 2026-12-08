@@ -69,7 +69,7 @@ public class AdministracaoConfiguracaoService {
     }
 
     public ServicoInfoBean consultarServico(ServicoExterno servico) {
-        return externas.consultarComCredenciais(servico);
+        return externas.consultar(servico);
     }
 
     @Transactional

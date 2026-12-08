@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="8-firebase-conta-servico" author="sistema">
+        <insert tableName="configuracao_sistema">
+            <column name="id" value="778e4e3c-0d73-4cfb-9104-1cbca8340001"/>
+            <column name="servico" value="FIREBASE_ANDROID"/>
+            <column name="chave" value="firebase.android.dev.serviceAccountJson"/>
+            <column name="valor" value=""/>
+            <column name="descricao" value="Chave JSON da conta de serviço Firebase para DEV"/>
+            <column name="tipo" value="SEGREDO"/>
+            <column name="status" value="ATIVO"/>
+            <column name="sensivel" valueBoolean="true"/>
+        </insert>
+        <insert tableName="configuracao_sistema">
+            <column name="id" value="778e4e3c-0d73-4cfb-9104-1cbca8340002"/>
+            <column name="servico" value="FIREBASE_ANDROID"/>
+            <column name="chave" value="firebase.android.prod.serviceAccountJson"/>
+            <column name="valor" value=""/>
+            <column name="descricao" value="Chave JSON da conta de serviço Firebase para PROD"/>
+            <column name="tipo" value="SEGREDO"/>
+            <column name="status" value="ATIVO"/>
+            <column name="sensivel" valueBoolean="true"/>
+        </insert>
+        <rollback>
+            <delete tableName="configuracao_sistema">
+                <where>id IN ('778e4e3c-0d73-4cfb-9104-1cbca8340001', '778e4e3c-0d73-4cfb-9104-1cbca8340002')</where>
+            </delete>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

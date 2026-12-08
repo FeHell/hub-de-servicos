@@ -44,4 +44,5 @@
     <include file="remover-sms.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/firebase-android.xml" relativeToChangelogFile="true"/>
     <include file="marketing/campanhas-push.xml" relativeToChangelogFile="true"/>
+    <include file="configuracao/firebase-conta-servico.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

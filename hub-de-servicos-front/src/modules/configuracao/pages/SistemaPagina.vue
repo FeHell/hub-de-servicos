@@ -25,8 +25,10 @@ const campos: Record<string, string> = {
   'stone.prod.recipientMaster': 'ID do recebedor principal',
   'firebase.android.dev.projectId': 'ID do projeto Firebase',
   'firebase.android.dev.enabled': 'Envio de notificações',
+  'firebase.android.dev.serviceAccountJson': 'Chave JSON da conta de serviço',
   'firebase.android.prod.projectId': 'ID do projeto Firebase',
   'firebase.android.prod.enabled': 'Envio de notificações',
+  'firebase.android.prod.serviceAccountJson': 'Chave JSON da conta de serviço',
 }
 
 async function carregarServicos() {

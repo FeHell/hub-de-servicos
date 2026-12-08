@@ -7,6 +7,9 @@ import br.com.hubdeservicos.entity.configuracao.ConfiguracaoSistemaEntity;
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
 import br.com.hubdeservicos.repository.configuracao.ConfiguracaoSistemaRepository;
 import br.com.hubdeservicos.service.configuracao.CriptografiaCredenciais.CredencialIndisponivel;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,8 +45,11 @@ public class ConfiguracoesExternasService {
             .concat(STONE_DEV.stream(), STONE_PROD.stream()).toList();
     private static final List<String> FIREBASE_AMBIENTES = List.of("firebase.android.dev.", "firebase.android.prod.");
     private static final List<String> FIREBASE_CHAVES = FIREBASE_AMBIENTES.stream()
-            .flatMap(prefixo -> Stream.of(prefixo + "projectId", prefixo + "enabled")).toList();
+            .flatMap(prefixo -> Stream.of(prefixo + "projectId", prefixo + "enabled", prefixo + "serviceAccountJson"))
+            .toList();
     private static final Pattern FIREBASE_PROJECT_ID = Pattern.compile("[a-z][a-z0-9-]{4,28}[a-z0-9]");
+    private static final int LIMITE_JSON_CONTA_SERVICO = 16_384;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AmbienteServicosService ambientes;
     private final ConfiguracaoSistemaRepository repositorio;
@@ -59,16 +65,7 @@ public class ConfiguracoesExternasService {
     }
 
     public ServicoInfoBean consultar(ServicoExterno servico) {
-        return descrever(servico, false);
-    }
-
-    public ServicoInfoBean consultarComCredenciais(ServicoExterno servico) {
-        try {
-            return descrever(servico, true);
-        } catch (CredencialIndisponivel erro) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Não foi possível consultar a credencial protegida.");
-        }
+        return descrever(servico);
     }
 
     @Transactional
@@ -137,6 +134,40 @@ public class ConfiguracoesExternasService {
                         "Informe um ID de projeto Firebase válido para este ambiente.");
             }
         }
+        for (String ambiente : FIREBASE_AMBIENTES) {
+            String chaveCredencial = ambiente + "serviceAccountJson";
+            String json = valores.get(chaveCredencial);
+            if (json == null || json.isBlank()) {
+                continue;
+            }
+            if (json.length() > LIMITE_JSON_CONTA_SERVICO) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "O arquivo de conta de serviço excede o tamanho permitido.");
+            }
+            String projeto = valorFirebase(entradas, valores, ambiente + "projectId", "");
+            validarContaServico(json, projeto);
+        }
+    }
+
+    private static void validarContaServico(String json, String projeto) {
+        if (projeto.isBlank() || !FIREBASE_PROJECT_ID.matcher(projeto).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Configure um ID de projeto Firebase válido antes de enviar a conta de serviço.");
+        }
+        JsonNode conta;
+        try {
+            conta = JSON.readTree(json);
+        } catch (JsonProcessingException erro) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "O arquivo selecionado não contém um JSON de conta de serviço válido.");
+        }
+        if (conta == null || !conta.isObject() || !"service_account".equals(conta.path("type").asText())
+                || !projeto.equals(conta.path("project_id").asText())
+                || conta.path("client_email").asText().isBlank()
+                || !conta.path("private_key").asText().contains("-----BEGIN PRIVATE KEY-----")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A conta de serviço deve pertencer ao projeto Firebase configurado neste ambiente.");
+        }
     }
 
     private static String valorFirebase(Map<String, ConfiguracaoSistemaEntity> entradas, Map<String, String> valores,
@@ -156,7 +187,7 @@ public class ConfiguracoesExternasService {
                 .map(ConfiguracaoSistemaEntity::getValor).findFirst().orElse("");
     }
 
-    private ServicoInfoBean descrever(ServicoExterno servico, boolean incluirCredenciais) {
+    private ServicoInfoBean descrever(ServicoExterno servico) {
         var chaves = chaves(servico);
         var configuracoes = repositorio.findByServicoOrderByChave(servico.name()).stream()
                 .filter(e -> chaves.contains(e.getChave())).map(e -> {
@@ -165,10 +196,6 @@ public class ConfiguracoesExternasService {
                     String valor = null;
                     if (cadastrada && !sensivel) {
                         valor = e.getValor();
-                    } else {
-                        if (cadastrada && incluirCredenciais) {
-                            valor = criptografia.descriptografar(contexto(servico, e.getChave()), e.getValor());
-                        }
                     }
                     ConfiguracaoExternaInfoBean configuracaoExternaInfoPreparado = new ConfiguracaoExternaInfoBean();
                     configuracaoExternaInfoPreparado.setChave(e.getChave());
@@ -213,15 +240,27 @@ public class ConfiguracoesExternasService {
         var entradas = repositorio.findByServicoOrderByChave(ServicoExterno.FIREBASE_ANDROID.name());
         String habilitado = valorAtivo(entradas, prefixo + "enabled", false);
         String projeto = valorAtivo(entradas, prefixo + "projectId", false);
+        String credencialCifrada = valorAtivo(entradas, prefixo + "serviceAccountJson", true);
         if (!"true".equals(habilitado) || projeto.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "O envio Firebase Android está desativado ou sem projeto configurado para " + ambiente + ".");
         }
-        return new FirebaseAndroidVO(ambiente, projeto);
+        String credencial = "";
+        if (!credencialCifrada.isBlank()) {
+            try {
+                credencial = criptografia.descriptografar(
+                        contexto(ServicoExterno.FIREBASE_ANDROID, prefixo + "serviceAccountJson"), credencialCifrada);
+            } catch (CredencialIndisponivel erro) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Credencial de conta de serviço Firebase indisponível.");
+            }
+        }
+        return new FirebaseAndroidVO(ambiente, projeto, credencial);
     }
 
     private static boolean sensivel(String chave) {
-        return STONE_SECRET_DEV.equals(chave) || STONE_SECRET_PROD.equals(chave);
+        return STONE_SECRET_DEV.equals(chave) || STONE_SECRET_PROD.equals(chave)
+                || FIREBASE_AMBIENTES.stream().anyMatch(ambiente -> (ambiente + "serviceAccountJson").equals(chave));
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreType
@@ -254,7 +293,8 @@ public class ConfiguracoesExternasService {
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreType
-    public record FirebaseAndroidVO(AmbienteServicosService.Ambiente ambiente, String projectId) {
+    public record FirebaseAndroidVO(AmbienteServicosService.Ambiente ambiente, String projectId,
+            @com.fasterxml.jackson.annotation.JsonIgnore String serviceAccountJson) {
         @Override
         public String toString() {
             return "Firebase Android";

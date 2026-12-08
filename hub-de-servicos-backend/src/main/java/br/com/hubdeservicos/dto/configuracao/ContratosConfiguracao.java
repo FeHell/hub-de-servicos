@@ -206,7 +206,7 @@ public final class ContratosConfiguracao {
         public AtualizarServicoBean() {
         }
 
-        public Map<@NotBlank @Size(max = 100) String, @Size(max = 2048) String> getValores() {
+        public Map<@NotBlank @Size(max = 100) String, @Size(max = 16_384) String> getValores() {
             return valores;
         }
 

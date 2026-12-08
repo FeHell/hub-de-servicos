@@ -161,7 +161,7 @@ A autorização das rotas exige `PLATAFORMA_ADMINISTRAR` na aplicação reservad
 
 Em **Configurações → Sistema → Firebase Cloud Messaging (Android)**, informe o ID do projeto Firebase e a preferência de envio em DEV e PROD. O ID deve corresponder ao projeto usado pelo app Android no ambiente. O changeset `6-configuracao-firebase-android` preenche DEV com `hub-servicos-99932` e deixa PROD sem ID. A preferência inicia desativada nos dois ambientes e exige um ID válido para ser ativada.
 
-As opções ficam em `configuracao_sistema` e são administradas por `GET` e `PUT /api/v1/admin/configuracoes/servicos/FIREBASE_ANDROID`. O backend usa o projeto e a ativação do ambiente selecionado em `DEV_MODE`. A autenticação do servidor usa Application Default Credentials. Fora do Google Cloud, configure `GOOGLE_APPLICATION_CREDENTIALS` apontando para um arquivo de conta de serviço com permissão de envio do Firebase Cloud Messaging. Mantenha esse arquivo fora do repositório e não use `google-services.json` como credencial de servidor.
+As opções ficam em `configuracao_sistema` e são administradas por `GET` e `PUT /api/v1/admin/configuracoes/servicos/FIREBASE_ANDROID`. O backend usa o projeto, a ativação e a chave JSON da conta de serviço do ambiente selecionado em `DEV_MODE`. Em **Configurações → Sistema → Firebase Cloud Messaging (Android)**, selecione o JSON de serviço do mesmo projeto. A credencial é criptografada com AES-256-GCM antes de ser armazenada; a consulta administrativa retorna somente se ela está cadastrada. Guarde o arquivo original fora do repositório e não use `google-services.json` como credencial de servidor. Se a credencial não estiver cadastrada, o backend ainda pode usar Application Default Credentials, por exemplo no Google Cloud.
 
 ### Marketing e envio de push
 
@@ -171,7 +171,9 @@ As rotas administrativas sob `/api/v1/admin/marketing/mensagens` permitem listar
 
 O app registra o token da instalação autenticada com `PUT /api/v1/app/notificacoes/fcm` e corpo `{"token":"<token FCM>"}`. Ao sair, tenta desativá-lo com `DELETE` na mesma rota e o mesmo corpo antes de revogar a sessão. A tabela mantém vários tokens por usuário, evita tokens duplicados e não expõe o token à área administrativa. **Todos** seleciona instalações Android ativas de contas e vínculos de app ativos; **Empresas** e **Trabalhadores** aplicam adicionalmente as concessões de perfil correspondentes.
 
-O backend divide os destinatários em lotes FCM de até 500 tokens e desativa tokens que o provedor identifica como não registrados. Até as instalações autenticadas se registrarem, o painel informa que não há destinatários. O serviço também depende da ativação Firebase no ambiente e das credenciais ADC corretas.
+O backend divide os destinatários em lotes FCM de até 500 tokens e desativa tokens que o provedor identifica como não registrados. Até as instalações autenticadas se registrarem, o painel informa que não há destinatários. O envio depende da ativação Firebase no ambiente e de uma credencial de conta de serviço cadastrada ou ADC disponível no servidor.
+
+No console do Eclipse, o backend registra o início e o resultado de cada disparo, incluindo número do lote, público e contagens de destinatários/aceitos/falhas. Também registra ausência de destinatários e falhas de configuração ou do FCM; nesses erros, imprime a exceção, a causa raiz e o stack trace. Os logs não incluem tokens, título ou conteúdo da mensagem.
 
 ## Cadastro e sessão do aplicativo
 
