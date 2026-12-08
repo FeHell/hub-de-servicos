@@ -91,8 +91,11 @@ public class SegurancaWeb {
                         .authenticated()
                         .requestMatchers(HttpMethod.POST, CartoesAppController.ROTA).authenticated()
                         .requestMatchers(HttpMethod.DELETE, CartoesAppController.ROTA + "/{idCartao}").authenticated()
-                        .requestMatchers(HttpMethod.PUT, NotificacoesAppController.ROTA).authenticated()
-                        .requestMatchers(HttpMethod.DELETE, NotificacoesAppController.ROTA).authenticated()
+                        .requestMatchers(HttpMethod.PUT, NotificacoesAppController.ROTA + "/fcm",
+                                NotificacoesAppController.ROTA + "/{id}/leitura")
+                        .authenticated()
+                        .requestMatchers(HttpMethod.DELETE, NotificacoesAppController.ROTA + "/fcm").authenticated()
+                        .requestMatchers(HttpMethod.GET, NotificacoesAppController.ROTA).authenticated()
                         .requestMatchers("/api/v1/admin/configuracoes/servicos/{servico}",
                                 "/api/v1/admin/credenciamentos/{id}/payload",
                                 "/api/v1/admin/credenciamentos/tentativas/{tentativa}/diagnostico")

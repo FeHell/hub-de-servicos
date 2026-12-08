@@ -1,12 +1,11 @@
 package br.com.hubdeservicos.service.marketing;
 
 import br.com.hubdeservicos.dto.marketing.ContratosMarketing.ResultadoPush;
-import br.com.hubdeservicos.entity.marketing.DisparoPushEntity;
-import br.com.hubdeservicos.entity.marketing.PublicoMarketing;
 import br.com.hubdeservicos.entity.marketing.StatusDisparoPush;
 import br.com.hubdeservicos.repository.marketing.InstalacaoPushRepository;
-import br.com.hubdeservicos.service.app.AutenticacaoAppService;
 import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService;
+import br.com.hubdeservicos.service.marketing.DisparosPushService.DestinatarioPushVO;
+import br.com.hubdeservicos.service.marketing.DisparosPushService.PreparacaoDisparoPushVO;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
@@ -23,38 +22,48 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class EnvioPushFirebaseService {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnvioPushFirebaseService.class);
+
     private static final int LIMITE_TOKENS_POR_LOTE = 500;
+
     private static final String ERRO_CONFIGURACAO = "Confira se o envio Firebase está habilitado e se as credenciais do servidor estão configuradas.";
+
     private static final String ERRO_ENTREGA = "O Firebase recusou um ou mais destinatários.";
 
+    private static final String ERRO_CODIGO_CONFIGURACAO = "CONFIGURACAO_FIREBASE";
+
+    private static final String ERRO_CODIGO_ENVIO = "ERRO_ENVIO";
+
     private final InstalacaoPushRepository instalacoes;
+
     private final ConfiguracoesExternasService configuracoes;
+
     private final FirebaseAdminClient firebase;
+
+    private final EntregasPushService entregas;
+
     private final Clock relogio;
 
     public EnvioPushFirebaseService(InstalacaoPushRepository instalacoes, ConfiguracoesExternasService configuracoes,
-            FirebaseAdminClient firebase, Clock relogio) {
+            FirebaseAdminClient firebase, EntregasPushService entregas, Clock relogio) {
         this.instalacoes = instalacoes;
         this.configuracoes = configuracoes;
         this.firebase = firebase;
+        this.entregas = entregas;
         this.relogio = relogio;
     }
 
-    public ResultadoPush enviar(DisparoPushEntity disparo) {
-        String papel = switch (disparo.getPublico()) {
-        case TODOS -> null;
-        case EMPRESAS -> "PLATAFORMA_EMPRESA";
-        case TRABALHADORES -> "PLATAFORMA_TRABALHADOR";
-        };
+    public ResultadoPush enviar(PreparacaoDisparoPushVO preparacao) {
+        var disparo = preparacao.disparo();
+        var destinatarios = preparacao.destinatarios();
         LOGGER.info("Disparo push iniciado. disparo={} mensagem={} publico={}",
                 disparo.getId(), disparo.getIdMensagem(), disparo.getPublico());
-        List<String> tokens = instalacoes.listarTokensElegiveis(AutenticacaoAppService.SLUG, papel);
         LOGGER.info("Destinatários do disparo push selecionados. disparo={} quantidade={}",
-                disparo.getId(), tokens.size());
-        if (tokens.isEmpty()) {
+                disparo.getId(), destinatarios.size());
+        if (destinatarios.isEmpty()) {
             LOGGER.info("Disparo push sem destinatários. disparo={} mensagem={} publico={} status={}",
                     disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), StatusDisparoPush.SEM_DESTINATARIOS);
-            return new ResultadoPush(StatusDisparoPush.SEM_DESTINATARIOS, 0, 0, 0, null);
+            var resultadoSemDestinatarios = new ResultadoPush(StatusDisparoPush.SEM_DESTINATARIOS, 0, 0, 0, null);
+            return resultadoSemDestinatarios;
         }
 
         FirebaseMessaging mensageria;
@@ -64,24 +73,32 @@ public class EnvioPushFirebaseService {
         } catch (ResponseStatusException | FirebaseAdminClient.FirebaseIndisponivelException erro) {
             Throwable causa = causaRaiz(erro);
             LOGGER.warn("Disparo push interrompido antes do FCM. disparo={} mensagem={} publico={} destinatarios={} status={} motivo={} causa={} detalhe={}",
-                    disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), tokens.size(),
+                    disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), destinatarios.size(),
                     StatusDisparoPush.FALHOU, erro.getClass().getSimpleName(), causa.getClass().getSimpleName(),
                     causa.getMessage(), erro);
-            return new ResultadoPush(StatusDisparoPush.FALHOU, tokens.size(), 0, tokens.size(), ERRO_CONFIGURACAO);
+            marcarPendentesComoFalha(destinatarios, ERRO_CODIGO_CONFIGURACAO);
+            var resultadoConfiguracao = new ResultadoPush(StatusDisparoPush.FALHOU, destinatarios.size(), 0,
+                    destinatarios.size(), ERRO_CONFIGURACAO);
+            return resultadoConfiguracao;
         }
 
         int aceitos = 0;
         int falhas = 0;
-        int totalLotes = (tokens.size() + LIMITE_TOKENS_POR_LOTE - 1) / LIMITE_TOKENS_POR_LOTE;
+        int totalLotes = (destinatarios.size() + LIMITE_TOKENS_POR_LOTE - 1) / LIMITE_TOKENS_POR_LOTE;
         var tokensInvalidos = new ArrayList<String>();
-        for (int inicio = 0; inicio < tokens.size(); inicio += LIMITE_TOKENS_POR_LOTE) {
-            List<String> lote = tokens.subList(inicio, Math.min(inicio + LIMITE_TOKENS_POR_LOTE, tokens.size()));
+        for (int inicio = 0; inicio < destinatarios.size(); inicio += LIMITE_TOKENS_POR_LOTE) {
+            int fim = Math.min(inicio + LIMITE_TOKENS_POR_LOTE, destinatarios.size());
+            List<DestinatarioPushVO> lote = destinatarios.subList(inicio, fim);
             int numeroLote = inicio / LIMITE_TOKENS_POR_LOTE + 1;
             LOGGER.info("Disparo push enviando lote. disparo={} mensagem={} publico={} lote={}/{} destinatariosLote={} destinatariosTotal={}",
                     disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), numeroLote, totalLotes,
-                    lote.size(), tokens.size());
+                    lote.size(), destinatarios.size());
             try {
-                var mensagem = MulticastMessage.builder().addAllTokens(lote)
+                var tokensLote = new ArrayList<String>();
+                for (DestinatarioPushVO destinatario : lote) {
+                    tokensLote.add(destinatario.token());
+                }
+                var mensagem = MulticastMessage.builder().addAllTokens(tokensLote)
                         .setNotification(Notification.builder().setTitle(disparo.getTitulo())
                                 .setBody(disparo.getConteudo()).build())
                         .putData("idMensagem", disparo.getIdMensagem().toString())
@@ -94,15 +111,13 @@ public class EnvioPushFirebaseService {
                 LOGGER.info("Disparo push lote concluído. disparo={} mensagem={} publico={} lote={}/{} destinatariosLote={} aceitos={} falhas={}",
                         disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), numeroLote, totalLotes,
                         lote.size(), aceitosLote, falhasLote);
-                for (int i = 0; i < resposta.getResponses().size(); i++) {
-                    var resultado = resposta.getResponses().get(i);
-                    if (!resultado.isSuccessful() && resultado.getException() != null
-                            && resultado.getException().getMessagingErrorCode() == MessagingErrorCode.UNREGISTERED) {
-                        tokensInvalidos.add(lote.get(i));
-                    }
-                }
+                registrarResultadosLote(lote, resposta, tokensInvalidos);
             } catch (FirebaseMessagingException erro) {
                 falhas += lote.size();
+                String erroCodigo = codigoErro(erro);
+                for (DestinatarioPushVO destinatario : lote) {
+                    entregas.registrarFalha(destinatario.idEntrega(), erroCodigo);
+                }
                 Throwable causa = causaRaiz(erro);
                 LOGGER.warn("Disparo push lote falhou no FCM. disparo={} mensagem={} publico={} lote={}/{} destinatariosLote={} motivo={} causa={} detalhe={}",
                         disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), numeroLote, totalLotes,
@@ -122,9 +137,52 @@ public class EnvioPushFirebaseService {
         StatusDisparoPush status = aceitos == 0 ? StatusDisparoPush.FALHOU
                 : falhas == 0 ? StatusDisparoPush.ENVIADO : StatusDisparoPush.PARCIAL;
         LOGGER.info("Disparo push concluído. disparo={} mensagem={} publico={} status={} destinatarios={} aceitos={} falhas={} tokensInvalidos={}",
-                disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), status, tokens.size(), aceitos, falhas,
-                tokensInvalidos.size());
-        return new ResultadoPush(status, tokens.size(), aceitos, falhas, falhas == 0 ? null : ERRO_ENTREGA);
+                disparo.getId(), disparo.getIdMensagem(), disparo.getPublico(), status, destinatarios.size(), aceitos,
+                falhas, tokensInvalidos.size());
+        var resultado = new ResultadoPush(status, destinatarios.size(), aceitos, falhas,
+                falhas == 0 ? null : ERRO_ENTREGA);
+        return resultado;
+    }
+
+    private void registrarResultadosLote(List<DestinatarioPushVO> lote,
+            com.google.firebase.messaging.BatchResponse resposta, List<String> tokensInvalidos) {
+        for (int i = 0; i < resposta.getResponses().size(); i++) {
+            var destinatario = lote.get(i);
+            var resultado = resposta.getResponses().get(i);
+            if (resultado.isSuccessful()) {
+                entregas.registrarAceite(destinatario.idEntrega(), resultado.getMessageId());
+            } else {
+                String erroCodigo = codigoErro(resultado);
+                entregas.registrarFalha(destinatario.idEntrega(), erroCodigo);
+                if (MessagingErrorCode.UNREGISTERED.name().equals(erroCodigo)) {
+                    tokensInvalidos.add(destinatario.token());
+                }
+            }
+        }
+    }
+
+    private void marcarPendentesComoFalha(List<DestinatarioPushVO> destinatarios, String erroCodigo) {
+        var idsEntregas = new ArrayList<java.util.UUID>();
+        for (var destinatario : destinatarios) {
+            idsEntregas.add(destinatario.idEntrega());
+        }
+        entregas.marcarPendentesComoFalha(idsEntregas, erroCodigo);
+    }
+
+    private static String codigoErro(FirebaseMessagingException erro) {
+        MessagingErrorCode codigo = erro.getMessagingErrorCode();
+        if (codigo != null) {
+            return codigo.name();
+        }
+        return erro.getClass().getSimpleName();
+    }
+
+    private static String codigoErro(com.google.firebase.messaging.SendResponse resultado) {
+        var excecao = resultado.getException();
+        if (excecao == null) {
+            return ERRO_CODIGO_ENVIO;
+        }
+        return codigoErro(excecao);
     }
 
     private static Throwable causaRaiz(Throwable erro) {

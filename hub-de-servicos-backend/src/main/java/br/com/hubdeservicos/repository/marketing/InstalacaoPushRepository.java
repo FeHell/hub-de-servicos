@@ -29,7 +29,8 @@ public interface InstalacaoPushRepository extends JpaRepository<InstalacaoPushEn
     int desativarTokens(@Param("tokens") List<String> tokens, @Param("agora") java.time.Instant agora);
 
     @Query(value = """
-            select distinct i.token_fcm
+            select i.id as id, i.id_usuario as idUsuario, i.id_aplicacao as idAplicacao,
+                   i.token_fcm as tokenFcm
             from instalacao_push i
             join usuario u on u.id = i.id_usuario
             join usuario_aplicacao ua on ua.id_usuario = i.id_usuario and ua.id_aplicacao = i.id_aplicacao
@@ -47,8 +48,19 @@ public interface InstalacaoPushRepository extends JpaRepository<InstalacaoPushEn
                       and p.codigo = :codigoPapel
                       and p.status = 'ATIVO'
               ))
-            order by i.token_fcm
+            order by i.token_fcm, i.id
             """, nativeQuery = true)
-    List<String> listarTokensElegiveis(@Param("slugAplicacao") String slugAplicacao,
+    List<InstalacaoElegivelProjecao> listarInstalacoesElegiveis(@Param("slugAplicacao") String slugAplicacao,
             @Param("codigoPapel") String codigoPapel);
+
+    interface InstalacaoElegivelProjecao {
+
+        UUID getId();
+
+        UUID getIdUsuario();
+
+        UUID getIdAplicacao();
+
+        String getTokenFcm();
+    }
 }

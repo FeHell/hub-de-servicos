@@ -21,6 +21,8 @@ A geração automática do token continua desativada no manifesto. Após login o
 
 No Android 13 ou posterior, o app solicita permissão de notificações ao entrar na Home. Se a permissão for negada, a instalação permanece registrada, mas o sistema não exibe a notificação. O app cria o canal **Atualizações do Conecta Cheff** e também apresenta mensagens recebidas enquanto está aberto. Para conferir o processamento do arquivo Firebase pelo Gradle, execute `./gradlew :app:processDebugGoogleServices`.
 
+As notificações enviadas pelo painel passam a ser persistidas no backend por usuário e por instalação, consultáveis em `GET /api/v1/app/notificacoes` (com `PUT /api/v1/app/notificacoes/{id}/leitura` para marcar a leitura) quando aceitas pelo FCM. Nesta etapa não há tela de caixa de entrada no app: a exibição continua sendo a notificação do sistema operacional.
+
 ## Build e testes
 
 ```sh

@@ -45,4 +45,5 @@
     <include file="configuracao/firebase-android.xml" relativeToChangelogFile="true"/>
     <include file="marketing/campanhas-push.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/firebase-conta-servico.xml" relativeToChangelogFile="true"/>
+    <include file="marketing/notificacao-push-por-usuario.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

@@ -84,17 +84,28 @@ public class AdministracaoMarketingService {
     }
 
     public DisparoInfoBean disparar(UUID idMensagem, UUID idSolicitante) {
-        DisparoPushEntity disparo = processamentoDisparos.preparar(idMensagem, idSolicitante);
+        var preparacao = processamentoDisparos.preparar(idMensagem, idSolicitante);
+        DisparoPushEntity disparo = preparacao.disparo();
         ResultadoPush resultado;
         try {
-            resultado = envioPush.enviar(disparo);
+            resultado = envioPush.enviar(preparacao);
         } catch (RuntimeException erro) {
             LOGGER.error("Falha interna ao processar disparo push. disparo={} motivo={}", disparo.getId(),
                     erro.getClass().getSimpleName());
+            marcarEntregasPendentesComoFalha(preparacao);
             resultado = new ResultadoPush(StatusDisparoPush.FALHOU, 0, 0, 0,
                     "O backend não concluiu o disparo. Consulte os logs operacionais.");
         }
         return DisparoInfoBean.de(processamentoDisparos.concluir(disparo.getId(), resultado));
+    }
+
+    private void marcarEntregasPendentesComoFalha(DisparosPushService.PreparacaoDisparoPushVO preparacao) {
+        try {
+            processamentoDisparos.marcarEntregasPendentesComoFalha(preparacao, "ERRO_INTERNO");
+        } catch (RuntimeException erroMarcar) {
+            LOGGER.error("Não foi possível marcar entregas pendentes como falha. disparo={} motivo={}",
+                    preparacao.disparo().getId(), erroMarcar.getClass().getSimpleName());
+        }
     }
 
     private MensagemInfoBean info(MensagemMarketingEntity mensagem) {

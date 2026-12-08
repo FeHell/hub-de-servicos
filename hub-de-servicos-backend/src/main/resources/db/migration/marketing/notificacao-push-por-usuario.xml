@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="8-notificacao-push-por-usuario" author="sistema">
+        <createTable tableName="notificacao_push">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" primaryKeyName="pk_notificacao_push" nullable="false"/>
+            </column>
+            <column name="id_disparo" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_usuario" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_aplicacao" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="criada_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lida_em" type="timestamp with time zone"/>
+        </createTable>
+        <addUniqueConstraint tableName="notificacao_push" columnNames="id_disparo, id_usuario, id_aplicacao"
+            constraintName="uq_notificacao_push_disparo_usuario"/>
+        <addForeignKeyConstraint baseTableName="notificacao_push" baseColumnNames="id_disparo"
+            constraintName="fk_notificacao_push_disparo" referencedTableName="disparo_push" referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <addForeignKeyConstraint baseTableName="notificacao_push" baseColumnNames="id_usuario"
+            constraintName="fk_notificacao_push_usuario" referencedTableName="usuario" referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <addForeignKeyConstraint baseTableName="notificacao_push" baseColumnNames="id_aplicacao"
+            constraintName="fk_notificacao_push_aplicacao" referencedTableName="aplicacao" referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <createIndex tableName="notificacao_push" indexName="idx_notificacao_push_caixa">
+            <column name="id_usuario"/>
+            <column name="id_aplicacao"/>
+            <column name="criada_em"/>
+        </createIndex>
+
+        <createTable tableName="entrega_push">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" primaryKeyName="pk_entrega_push" nullable="false"/>
+            </column>
+            <column name="id_notificacao" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_instalacao" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="provedor_mensagem_id" type="varchar(255)"/>
+            <column name="erro_codigo" type="varchar(120)"/>
+            <column name="criado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="atualizado_em" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="entrega_push" columnNames="id_notificacao, id_instalacao"
+            constraintName="uq_entrega_push_notificacao_instalacao"/>
+        <addForeignKeyConstraint baseTableName="entrega_push" baseColumnNames="id_notificacao"
+            constraintName="fk_entrega_push_notificacao" referencedTableName="notificacao_push"
+            referencedColumnNames="id" onDelete="RESTRICT"/>
+        <addForeignKeyConstraint baseTableName="entrega_push" baseColumnNames="id_instalacao"
+            constraintName="fk_entrega_push_instalacao" referencedTableName="instalacao_push"
+            referencedColumnNames="id" onDelete="RESTRICT"/>
+        <createIndex tableName="entrega_push" indexName="idx_entrega_push_notificacao_status">
+            <column name="id_notificacao"/>
+            <column name="status"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="entrega_push"/>
+            <dropTable tableName="notificacao_push"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
