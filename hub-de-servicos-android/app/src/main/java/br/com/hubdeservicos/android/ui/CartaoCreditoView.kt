@@ -21,7 +21,8 @@ internal class CartaoCreditoView(
     estado: Estado,
     private val adicionarCartao: (String, String, String, String, String) -> Unit,
     private val excluirCartao: (String) -> Unit,
-    private val voltar: () -> Unit
+    private val voltar: () -> Unit,
+    rotuloVoltar: Int = R.string.perfil_voltar
 ) : LinearLayout(context) {
     private val listaCartoes = LinearLayout(context).apply { orientation = VERTICAL }
     private val mensagens = LinearLayout(context).apply { orientation = VERTICAL }
@@ -69,7 +70,7 @@ internal class CartaoCreditoView(
         formularioCampos.adicionar(botaoAdicionar, 16)
         adicionar(formularioCampos)
         adicionar(mensagens, 8)
-        adicionar(context.botaoCadastro(R.string.perfil_voltar, true, false, voltar), 8)
+        adicionar(context.botaoCadastro(rotuloVoltar, true, false, voltar), 8)
         atualizar(estado)
     }
 

@@ -1,0 +1,616 @@
+package br.com.hubdeservicos.android.ui
+
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Typeface
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.LinearLayout
+import br.com.hubdeservicos.android.R
+import br.com.hubdeservicos.android.auth.CartaoSeguro
+import java.math.BigDecimal
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// Protótipo somente no front-end: nenhum dado deste anúncio é enviado ao backend.
+// Os tipos de vaga não alteram o valor; cada data de push custa R$ 10,00 e o banner
+// custa R$ 5,00 a cada 10 horas.
+internal class EncontrarTrabalhadorView(
+    context: Context,
+    estado: Estado,
+    private val voltar: () -> Unit,
+    private val guardarRascunho: (RascunhoAnuncio) -> Unit,
+    private val abrirCadastroCartao: () -> Unit
+) : LinearLayout(context) {
+    private val vagasSelecionadas = estado.anuncio.vagas.toMutableSet()
+    private val vagasPersonalizadas = estado.anuncio.vagasPersonalizadas.toMutableList()
+    private var pushSelecionado = estado.anuncio.push
+    private val datasPush = estado.anuncio.datasPush.toMutableList()
+    private var bannerSelecionado = estado.anuncio.banner
+    private var periodosBanner = estado.anuncio.periodosBanner
+        .coerceIn(1, PrecificacaoAnuncio.MAXIMO_PERIODOS_BANNER)
+    private var inicioBanner: LocalDateTime? = estado.anuncio.inicioBanner
+    private var pagamentoSelecionado: FormaPagamentoAnuncio? = estado.anuncio.pagamento
+    private val cartoes: List<CartaoSeguro> = estado.cartoes
+    private val cartoesCarregados: Boolean = estado.cartoesCarregados
+    private val nomeEmpresa: String = estado.perfil?.nome?.trim().orEmpty()
+    private var cartaoSelecionadoId: String? = estado.anuncio.cartaoId
+        ?.takeIf { id -> cartoes.any { it.id == id } }
+        ?: cartoes.firstOrNull()?.id
+
+    private val formatoDataHora =
+        DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm", Locale.forLanguageTag("pt-BR"))
+
+    private val listaVagas = LinearLayout(context).apply { orientation = VERTICAL }
+    private val campoPersonalizada = context.entrada(
+        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS,
+        context.getString(R.string.vaga_personalizada_hint)
+    ).apply { filters = arrayOf(InputFilter.LengthFilter(40)) }
+    private val secaoDatasPush = LinearLayout(context).apply { orientation = VERTICAL }
+    private val listaDatasPush = LinearLayout(context).apply { orientation = VERTICAL }
+    private val seletorBanner = LinearLayout(context).apply {
+        orientation = VERTICAL
+        background = context.superficie(R.color.gastro_fundo, 12, R.color.gastro_linha)
+        setPadding(context.dp(14), context.dp(10), context.dp(14), context.dp(10))
+        visibility = if (bannerSelecionado) View.VISIBLE else View.GONE
+    }
+    private val duracaoBanner = context.texto("", 16, R.color.gastro_texto, Typeface.DEFAULT_BOLD).apply {
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+        minimumWidth = context.dp(80)
+    }
+    private val botaoMenosBanner = botaoPasso("-") { alterarPeriodoBanner(-1) }
+    private val botaoMaisBanner = botaoPasso("+") { alterarPeriodoBanner(1) }
+    private val botaoInicioBanner = context.botaoCadastro(R.string.banner_inicio_escolher, true, false) {
+        escolherInicioBanner()
+    }
+    private val resumoVagas = context.texto("", 15, R.color.gastro_texto, Typeface.DEFAULT_BOLD)
+    private val resumoPush = context.texto("", 15, R.color.gastro_texto_suave)
+    private val resumoBanner = context.texto("", 15, R.color.gastro_texto_suave)
+    private val totalValor = context.texto("", 20, R.color.gastro_oliva, Typeface.DEFAULT_BOLD)
+    private val dica = context.texto("", 14, R.color.gastro_terracota)
+        .apply { visibility = View.GONE }
+    private val botaoConfirmar: Button = context.botaoCadastro(R.string.anuncio_confirmar, false) { confirmar() }
+
+    private val secaoCartao = LinearLayout(context).apply { orientation = VERTICAL }
+    private val secaoPix = LinearLayout(context).apply {
+        orientation = VERTICAL
+        background = context.superficie(R.color.gastro_fundo, 12, R.color.gastro_linha)
+        setPadding(context.dp(14), context.dp(14), context.dp(14), context.dp(14))
+    }
+    private val qrPix = QrCodeFakeView(context)
+    private val codigoPixTexto = context.texto("", 12, R.color.gastro_texto_suave).apply {
+        typeface = Typeface.MONOSPACE
+        setTextIsSelectable(true)
+    }
+    private val botaoCopiarPix = context.botaoCadastro(R.string.pix_copiar_codigo, true, false) { copiarPix() }
+    private val statusPix = context.texto(context.getString(R.string.pix_codigo_copiado), 14, R.color.gastro_oliva)
+        .apply { visibility = View.GONE }
+    private val semValorPix = context.texto(context.getString(R.string.pix_sem_valor), 14,
+        R.color.gastro_texto_suave).apply { visibility = View.GONE }
+    private var codigoPixAtual: String? = null
+
+    init {
+        orientation = VERTICAL
+        background = context.superficie(R.color.gastro_papel, 18, R.color.gastro_linha)
+        setPadding(context.dp(18), context.dp(18), context.dp(18), context.dp(18))
+        if (pushSelecionado && datasPush.isEmpty()) datasPush.add(agora())
+
+        adicionar(context.texto(context.getString(R.string.encontrar_trabalhador_titulo), 27,
+            R.color.gastro_oliva, Typeface.create("serif", Typeface.BOLD))
+            .apply { isAccessibilityHeading = true })
+        adicionar(context.texto(context.getString(R.string.encontrar_trabalhador_descricao), 16,
+            R.color.gastro_texto), 10)
+        (estado.erroPerfil ?: estado.erro?.let(context::getString))?.let {
+            adicionar(context.texto(it, 14, R.color.gastro_erro), 10)
+        }
+
+        tituloSecao(R.string.vaga_tipo_titulo, 20)
+        adicionar(context.texto(context.getString(R.string.vaga_tipo_ajuda), 14,
+            R.color.gastro_texto_suave), 4)
+        for (recurso in VAGAS_SUGERIDAS_ANUNCIO) {
+            val rotulo = context.getString(recurso)
+            adicionarVagaNaLista(rotulo, rotulo in vagasSelecionadas)
+        }
+        for (rotulo in vagasPersonalizadas) {
+            adicionarVagaNaLista(rotulo, rotulo in vagasSelecionadas)
+        }
+        adicionar(listaVagas, 10)
+        val linhaPersonalizada = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(campoPersonalizada, LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(8) })
+            addView(context.botaoCadastro(R.string.vaga_personalizada_adicionar, true, false) {
+                adicionarPersonalizada()
+            })
+        }
+        adicionar(linhaPersonalizada, 10)
+
+        tituloSecao(R.string.divulgacao_titulo, 24)
+        adicionar(linhaAlternavel(
+            context.getString(R.string.divulgacao_push_titulo),
+            context.getString(R.string.divulgacao_push_descricao,
+                MascaraMoeda.formato(PrecificacaoAnuncio.PUSH)),
+            pushSelecionado
+        ) { selecionado ->
+            pushSelecionado = selecionado
+            if (selecionado && datasPush.isEmpty()) datasPush.add(agora())
+            secaoDatasPush.visibility = if (selecionado) View.VISIBLE else View.GONE
+            renderizarDatasPush()
+            salvar()
+            atualizarResumo()
+        }, 10)
+        montarSecaoDatasPush()
+        adicionar(secaoDatasPush, 8)
+        adicionar(linhaAlternavel(
+            context.getString(R.string.divulgacao_banner_titulo),
+            context.getString(R.string.divulgacao_banner_descricao,
+                MascaraMoeda.formato(PrecificacaoAnuncio.BANNER_POR_PERIODO)),
+            bannerSelecionado
+        ) { selecionado ->
+            bannerSelecionado = selecionado
+            if (selecionado && inicioBanner == null) inicioBanner = agora()
+            seletorBanner.visibility = if (selecionado) View.VISIBLE else View.GONE
+            atualizarInicioBanner()
+            salvar()
+            atualizarResumo()
+        }, 8)
+        val linhaDuracao = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(context.texto(context.getString(R.string.divulgacao_banner_periodo_rotulo), 15,
+                R.color.gastro_texto, Typeface.DEFAULT_BOLD), LayoutParams(0, -2, 1f))
+            addView(botaoMenosBanner)
+            addView(duracaoBanner, LayoutParams(-2, -2).apply {
+                marginStart = context.dp(8)
+                marginEnd = context.dp(8)
+            })
+            addView(botaoMaisBanner)
+        }
+        seletorBanner.addView(linhaDuracao)
+        seletorBanner.adicionar(context.texto(context.getString(R.string.banner_inicio_rotulo), 15,
+            R.color.gastro_texto, Typeface.DEFAULT_BOLD), 12)
+        seletorBanner.addView(botaoInicioBanner, LayoutParams(-1, -2).apply { topMargin = context.dp(6) })
+        adicionar(seletorBanner, 8)
+
+        tituloSecao(R.string.anuncio_total_titulo, 24)
+        val cartaoTotal = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = context.superficie(R.color.gastro_fundo, 14, R.color.gastro_linha)
+            setPadding(context.dp(14), context.dp(14), context.dp(14), context.dp(14))
+            adicionar(resumoVagas)
+            adicionar(resumoPush, 6)
+            adicionar(resumoBanner, 6)
+            addView(View(context).apply {
+                setBackgroundColor(context.getColor(R.color.gastro_linha))
+            }, LayoutParams(-1, context.dp(1)).apply {
+                topMargin = context.dp(10)
+                bottomMargin = context.dp(10)
+            })
+            adicionar(totalValor)
+        }
+        adicionar(cartaoTotal, 10)
+
+        tituloSecao(R.string.pagamento_titulo, 24)
+        var atualizarCartao: () -> Unit = {}
+        var atualizarPix: () -> Unit = {}
+        val opcaoCartao = linhaOpcao(
+            context.getString(R.string.pagamento_cartao_credito), null,
+            { pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO }
+        ) {
+            pagamentoSelecionado = FormaPagamentoAnuncio.CARTAO_CREDITO
+            atualizarCartao()
+            atualizarPix()
+            salvar()
+            atualizarPagamento()
+            atualizarResumo()
+        }
+        atualizarCartao = opcaoCartao.second
+        adicionar(opcaoCartao.first, 10)
+        val opcaoPix = linhaOpcao(
+            context.getString(R.string.pagamento_pix), null,
+            { pagamentoSelecionado == FormaPagamentoAnuncio.PIX }
+        ) {
+            pagamentoSelecionado = FormaPagamentoAnuncio.PIX
+            atualizarCartao()
+            atualizarPix()
+            salvar()
+            atualizarPagamento()
+            atualizarResumo()
+        }
+        atualizarPix = opcaoPix.second
+        adicionar(opcaoPix.first, 8)
+
+        adicionar(secaoCartao, 12)
+        montarSecaoPix()
+        adicionar(secaoPix, 12)
+
+        adicionar(dica, 14)
+        adicionar(botaoConfirmar, 8)
+        adicionar(context.botaoCadastro(R.string.perfil_voltar, true, false, voltar), 8)
+        atualizarSeletorBanner()
+        atualizarInicioBanner()
+        atualizarPagamento()
+        atualizarResumo()
+    }
+
+    private fun montarSecaoDatasPush() {
+        secaoDatasPush.apply {
+            adicionar(context.texto(context.getString(R.string.push_datas_titulo), 15,
+                R.color.gastro_texto, Typeface.DEFAULT_BOLD))
+            adicionar(context.texto(context.getString(R.string.push_datas_ajuda), 13,
+                R.color.gastro_texto_suave), 4)
+            addView(listaDatasPush, LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
+            adicionar(context.botaoCadastro(R.string.push_adicionar_data, true, false) {
+                adicionarDataPush()
+            }, 8)
+            visibility = if (pushSelecionado) View.VISIBLE else View.GONE
+        }
+        renderizarDatasPush()
+    }
+
+    private fun montarSecaoPix() {
+        secaoPix.apply {
+            adicionar(context.texto(context.getString(R.string.pix_instrucao), 14, R.color.gastro_texto))
+            addView(qrPix, LayoutParams(context.dp(190), context.dp(190)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = context.dp(10)
+            })
+            adicionar(codigoPixTexto, 10)
+            adicionar(botaoCopiarPix, 8)
+            adicionar(statusPix, 6)
+            adicionar(context.texto(context.getString(R.string.pix_aviso_demonstracao), 12,
+                R.color.gastro_texto_suave), 8)
+            adicionar(semValorPix, 8)
+        }
+    }
+
+    private fun tituloSecao(recurso: Int, margem: Int) {
+        adicionar(context.texto(context.getString(recurso), 18, R.color.gastro_oliva,
+            Typeface.DEFAULT_BOLD).apply { isAccessibilityHeading = true }, margem)
+    }
+
+    private fun adicionarVagaNaLista(rotulo: String, selecionada: Boolean) {
+        val margem = if (listaVagas.childCount == 0) 0 else 8
+        listaVagas.adicionar(linhaAlternavel(rotulo, null, selecionada) { marcado ->
+            alternarVaga(rotulo, marcado)
+        }, margem)
+    }
+
+    private fun alternarVaga(rotulo: String, selecionada: Boolean) {
+        if (selecionada) vagasSelecionadas.add(rotulo) else vagasSelecionadas.remove(rotulo)
+        salvar()
+        atualizarResumo()
+    }
+
+    private fun adicionarPersonalizada() {
+        val rotulo = campoPersonalizada.text.toString().trim().replace(Regex("\\s+"), " ")
+        if (rotulo.isEmpty()) {
+            campoPersonalizada.error = context.getString(R.string.vaga_personalizada_vazia)
+            campoPersonalizada.requestFocus()
+            return
+        }
+        val rotulosExistentes = VAGAS_SUGERIDAS_ANUNCIO.map { context.getString(it) } + vagasPersonalizadas
+        if (rotulosExistentes.any { it.equals(rotulo, ignoreCase = true) }) {
+            campoPersonalizada.error = context.getString(R.string.vaga_personalizada_duplicada)
+            campoPersonalizada.requestFocus()
+            return
+        }
+        campoPersonalizada.error = null
+        vagasPersonalizadas.add(rotulo)
+        adicionarVagaNaLista(rotulo, selecionada = true)
+        campoPersonalizada.text.clear()
+        alternarVaga(rotulo, selecionada = true)
+    }
+
+    private fun agora() = LocalDateTime.now().withSecond(0).withNano(0)
+
+    private fun formatar(data: LocalDateTime) = formatoDataHora.format(data)
+
+    private fun escolherDataHora(inicial: LocalDateTime?, aoEscolher: (LocalDateTime) -> Unit) {
+        val base = inicial ?: agora()
+        DatePickerDialog(context, { _, ano, mes, dia ->
+            TimePickerDialog(context, { _, hora, minuto ->
+                aoEscolher(LocalDateTime.of(ano, mes + 1, dia, hora, minuto))
+            }, base.hour, base.minute, true).show()
+        }, base.year, base.monthValue - 1, base.dayOfMonth).show()
+    }
+
+    private fun adicionarDataPush() {
+        escolherDataHora(null) { escolhida ->
+            datasPush.add(escolhida)
+            datasPush.sort()
+            renderizarDatasPush()
+            salvar()
+            atualizarResumo()
+        }
+    }
+
+    private fun renderizarDatasPush() {
+        listaDatasPush.removeAllViews()
+        datasPush.sorted().forEach { data ->
+            listaDatasPush.adicionar(LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = context.superficie(R.color.gastro_fundo, 12, R.color.gastro_linha)
+                setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
+                addView(context.texto(formatar(data), 15, R.color.gastro_texto, Typeface.DEFAULT_BOLD),
+                    LayoutParams(0, -2, 1f))
+                addView(context.botaoCadastro(R.string.push_remover_data, true, false) {
+                    datasPush.remove(data)
+                    renderizarDatasPush()
+                    salvar()
+                    atualizarResumo()
+                }, LayoutParams(-2, -2).apply { marginStart = context.dp(8) })
+            }, if (listaDatasPush.childCount == 0) 0 else 8)
+        }
+    }
+
+    private fun escolherInicioBanner() {
+        escolherDataHora(inicioBanner) { escolhida ->
+            inicioBanner = escolhida
+            atualizarInicioBanner()
+            salvar()
+            atualizarResumo()
+        }
+    }
+
+    private fun atualizarInicioBanner() {
+        botaoInicioBanner.text = inicioBanner?.let {
+            context.getString(R.string.banner_inicio_valor, formatar(it))
+        } ?: context.getString(R.string.banner_inicio_escolher)
+    }
+
+    private fun botaoPasso(rotulo: String, acao: () -> Unit) = Button(context).apply {
+        text = rotulo
+        textSize = 18f
+        isAllCaps = false
+        minimumWidth = context.dp(48)
+        minimumHeight = context.dp(48)
+        setTextColor(context.getColor(R.color.gastro_oliva))
+        background = context.acaoVisual(R.color.gastro_terracota_clara, 12)
+        setOnClickListener { acao() }
+    }
+
+    private fun alterarPeriodoBanner(delta: Int) {
+        val novo = (periodosBanner + delta).coerceIn(1, PrecificacaoAnuncio.MAXIMO_PERIODOS_BANNER)
+        if (novo == periodosBanner) return
+        periodosBanner = novo
+        atualizarSeletorBanner()
+        salvar()
+        atualizarResumo()
+    }
+
+    private fun atualizarSeletorBanner() {
+        duracaoBanner.text = context.getString(R.string.divulgacao_banner_duracao,
+            periodosBanner * PrecificacaoAnuncio.HORAS_POR_PERIODO_BANNER)
+        val podeDiminuir = periodosBanner > 1
+        botaoMenosBanner.isEnabled = podeDiminuir
+        botaoMenosBanner.alpha = if (podeDiminuir) 1f else 0.55f
+        val podeAumentar = periodosBanner < PrecificacaoAnuncio.MAXIMO_PERIODOS_BANNER
+        botaoMaisBanner.isEnabled = podeAumentar
+        botaoMaisBanner.alpha = if (podeAumentar) 1f else 0.55f
+    }
+
+    private fun totalAtual() =
+        PrecificacaoAnuncio.total(pushSelecionado, datasPush.size, bannerSelecionado, periodosBanner)
+
+    private fun atualizarPagamento() {
+        secaoCartao.visibility = if (pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO) {
+            View.VISIBLE
+        } else View.GONE
+        secaoPix.visibility = if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) {
+            View.VISIBLE
+        } else View.GONE
+        if (pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO) renderizarCartao()
+        if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) atualizarPix()
+    }
+
+    private fun renderizarCartao() {
+        secaoCartao.removeAllViews()
+        if (!cartoesCarregados) {
+            secaoCartao.adicionar(context.texto(context.getString(R.string.cartao_carregando), 14,
+                R.color.gastro_texto_suave))
+            return
+        }
+        if (cartoes.isEmpty()) {
+            secaoCartao.adicionar(context.texto(context.getString(R.string.cartao_sem_cartoes), 14,
+                R.color.gastro_texto_suave))
+            secaoCartao.adicionar(context.botaoCadastro(R.string.cartao_cadastrar, true, false) {
+                salvar()
+                abrirCadastroCartao()
+            }, 8)
+            return
+        }
+        val selecionado = cartoes.firstOrNull { it.id == cartaoSelecionadoId } ?: cartoes.first()
+        secaoCartao.adicionar(LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = context.superficie(R.color.gastro_fundo, 12, R.color.gastro_linha)
+            setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
+            adicionar(context.texto(context.getString(R.string.cartao_credito_final,
+                selecionado.bandeira, selecionado.ultimosQuatro), 16, R.color.gastro_texto,
+                Typeface.DEFAULT_BOLD))
+            adicionar(context.botaoCadastro(R.string.cartao_trocar, true, false) {
+                escolherCartao()
+            }, 8)
+        })
+    }
+
+    private fun escolherCartao() {
+        val rotulos = cartoes.map {
+            context.getString(R.string.cartao_credito_final, it.bandeira, it.ultimosQuatro)
+        } + context.getString(R.string.cartao_cadastrar_outro)
+        AlertDialog.Builder(context)
+            .setTitle(R.string.cartao_escolher_titulo)
+            .setItems(rotulos.toTypedArray()) { _, indice ->
+                if (indice == cartoes.size) {
+                    salvar()
+                    abrirCadastroCartao()
+                } else {
+                    cartaoSelecionadoId = cartoes[indice].id
+                    salvar()
+                    renderizarCartao()
+                    atualizarResumo()
+                }
+            }
+            .setNegativeButton(R.string.cancelar, null)
+            .show()
+    }
+
+    private fun atualizarPix() {
+        val total = totalAtual()
+        val temValor = total > BigDecimal.ZERO
+        val visivel = if (temValor) View.VISIBLE else View.GONE
+        qrPix.visibility = visivel
+        codigoPixTexto.visibility = visivel
+        botaoCopiarPix.visibility = visivel
+        semValorPix.visibility = if (temValor) View.GONE else View.VISIBLE
+        if (!temValor) return
+        val codigo = PixFake.codigo(total)
+        if (codigo == codigoPixAtual) return
+        codigoPixAtual = codigo
+        codigoPixTexto.text = codigo
+        qrPix.semente = codigo
+        statusPix.visibility = View.GONE
+    }
+
+    private fun copiarPix() {
+        val codigo = codigoPixAtual ?: return
+        context.getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText("PIX", codigo))
+        statusPix.visibility = View.VISIBLE
+    }
+
+    private fun rascunhoAtual() = RascunhoAnuncio(
+        vagas = vagasSelecionadas.toSet(),
+        vagasPersonalizadas = vagasPersonalizadas.toList(),
+        push = pushSelecionado,
+        datasPush = datasPush.toList(),
+        banner = bannerSelecionado,
+        periodosBanner = periodosBanner,
+        inicioBanner = inicioBanner,
+        pagamento = pagamentoSelecionado,
+        cartaoId = cartaoSelecionadoId
+    )
+
+    private fun atualizarResumo() {
+        val totalPush = PrecificacaoAnuncio.pushTotal(pushSelecionado, datasPush.size)
+        val totalBanner = PrecificacaoAnuncio.bannerTotal(bannerSelecionado, periodosBanner)
+        val total = totalPush.add(totalBanner)
+        resumoVagas.text = if (vagasSelecionadas.isEmpty()) {
+            if (nomeEmpresa.isEmpty()) context.getString(R.string.anuncio_resumo_vagas_padrao_sem_nome)
+            else context.getString(R.string.anuncio_resumo_vagas_padrao, nomeEmpresa)
+        } else {
+            context.getString(R.string.anuncio_resumo_vagas,
+                vagasSelecionadas.sorted().joinToString(", "))
+        }
+        resumoPush.visibility = if (pushSelecionado) View.VISIBLE else View.GONE
+        resumoPush.text = context.getString(R.string.anuncio_resumo_push, datasPush.size,
+            MascaraMoeda.formato(totalPush))
+        resumoBanner.visibility = if (bannerSelecionado) View.VISIBLE else View.GONE
+        resumoBanner.text = context.getString(R.string.anuncio_resumo_banner,
+            periodosBanner * PrecificacaoAnuncio.HORAS_POR_PERIODO_BANNER,
+            MascaraMoeda.formato(totalBanner))
+        totalValor.text = context.getString(R.string.anuncio_total, MascaraMoeda.formato(total))
+        if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) atualizarPix()
+        val valido = rascunhoAtual().podeContinuar()
+        botaoConfirmar.isEnabled = valido
+        botaoConfirmar.alpha = if (valido) 1f else 0.55f
+        dica.visibility = if (valido) View.GONE else View.VISIBLE
+        dica.text = context.getString(when {
+            !pushSelecionado && !bannerSelecionado -> R.string.anuncio_dica_sem_divulgacao
+            pushSelecionado && datasPush.isEmpty() -> R.string.anuncio_dica_sem_data_push
+            bannerSelecionado && inicioBanner == null -> R.string.anuncio_dica_sem_inicio_banner
+            pagamentoSelecionado == null -> R.string.anuncio_dica_sem_pagamento
+            else -> R.string.anuncio_dica_sem_cartao
+        })
+    }
+
+    private fun confirmar() {
+        val rascunho = rascunhoAtual()
+        if (!rascunho.podeContinuar()) return
+        val forma = context.getString(when (pagamentoSelecionado) {
+            FormaPagamentoAnuncio.CARTAO_CREDITO -> R.string.pagamento_cartao_credito
+            else -> R.string.pagamento_pix
+        })
+        AlertDialog.Builder(context)
+            .setTitle(R.string.anuncio_pagamento_indisponivel_titulo)
+            .setMessage(context.getString(R.string.anuncio_pagamento_indisponivel_mensagem, forma,
+                MascaraMoeda.formato(rascunho.total())))
+            .setPositiveButton(R.string.anuncio_entendi, null)
+            .show()
+    }
+
+    private fun salvar() {
+        guardarRascunho(rascunhoAtual())
+    }
+
+    private fun linhaAlternavel(titulo: String, subtitulo: String?, selecionadoInicial: Boolean,
+                                 aoAlternar: (Boolean) -> Unit): LinearLayout {
+        var selecionado = selecionadoInicial
+        return linhaOpcao(titulo, subtitulo, { selecionado }) {
+            selecionado = !selecionado
+            aoAlternar(selecionado)
+        }.first
+    }
+
+    private fun linhaOpcao(titulo: String, subtitulo: String?, selecionado: () -> Boolean,
+                           aoClicar: () -> Unit): Pair<LinearLayout, () -> Unit> {
+        val simboloCheck = ImageView(context).apply {
+            setImageResource(R.drawable.gastro_check)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val textos = LinearLayout(context).apply {
+            orientation = VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            adicionar(context.texto(titulo, 16, R.color.gastro_texto, Typeface.DEFAULT_BOLD))
+            subtitulo?.let {
+                adicionar(context.texto(it, 14, R.color.gastro_texto_suave), 3)
+            }
+        }
+        val descricao = if (subtitulo == null) titulo else "$titulo. $subtitulo"
+        val linha = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(56)
+            isFocusable = true
+            setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
+            contentDescription = descricao
+            addView(textos, LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(12) })
+            addView(simboloCheck, LayoutParams(context.dp(22), context.dp(22)))
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = CheckBox::class.java.name
+                    info.isCheckable = true
+                    info.isChecked = selecionado()
+                }
+            }
+        }
+        fun aplicar() {
+            val marcado = selecionado()
+            linha.background = context.superficie(
+                if (marcado) R.color.gastro_terracota_clara else R.color.gastro_papel,
+                12,
+                if (marcado) R.color.gastro_terracota else R.color.gastro_linha
+            )
+            simboloCheck.visibility = if (marcado) View.VISIBLE else View.GONE
+        }
+        linha.setOnClickListener {
+            aoClicar()
+            aplicar()
+        }
+        aplicar()
+        return linha to { aplicar() }
+    }
+}

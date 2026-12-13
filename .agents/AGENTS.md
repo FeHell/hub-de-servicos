@@ -2,6 +2,10 @@
 
 Este arquivo contém as instruções permanentes do repositório. Consulte-o antes de trabalhar neste projeto e siga também os README e as especificações da atividade quando forem aplicáveis.
 
+## Regra permanente de ambiente global
+
+`DEV_MODE` é a única seleção global de ambiente da plataforma. Quando está ativo, todos os recursos que dependem de integrações externas devem usar, juntos, os dados e as credenciais de DEV correspondentes; quando está inativo, devem usar, juntos, os dados e as credenciais de PROD. Isso se aplica a Stone/Pagar.me e Firebase, e a integrações futuras. Não criar seletores independentes por recurso nem trocar o modo global apenas para executar uma operação administrativa direcionada a outro ambiente. A configuração administrativa pode preparar ou consultar DEV e PROD explicitamente, sem alterar o `DEV_MODE` global.
+
 ## Barreira obrigatória para mudanças de persistência no backend
 
 Uma alteração de código que compila não está pronta para reiniciar o backend até que sua compatibilidade com o schema tenha sido verificada. O Hibernate usa `ddl-auto: validate`; portanto, toda entidade e todo mapeamento persistente novo ou alterado precisam corresponder ao schema criado pelas migrations Liquibase.

@@ -42,7 +42,7 @@ interface PerfilApi {
     fun selecionarMunicipio(acesso: String, codigoIbge: Int): CadastroUsuario
 }
 
-class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi {
+class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi, NotificacoesApi {
     private val base = origem.trimEnd('/').takeIf { it.isNotBlank() }?.plus("/api/v1/app")
 
     override fun cadastrar(email: String, senha: String): Usuario =
@@ -69,6 +69,22 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
 
     override fun sair(acesso: String) {
         requisicao("POST", "/logout", acesso = acesso)
+    }
+
+    override fun listarNotificacoes(acesso: String, pagina: Int, tamanho: Int): PaginaNotificacoes {
+        require(pagina >= 0 && tamanho in 1..100)
+        val resposta = requisicao("GET", "/notificacoes?pagina=$pagina&tamanho=$tamanho", acesso = acesso, perfil = true)
+        val itensJson = resposta.getJSONArray("itens")
+        val itens = List(itensJson.length()) { indice -> NotificacaoPush.de(itensJson.getJSONObject(indice)) }
+        val resultado = PaginaNotificacoes(itens, resposta.optInt("total", itens.size))
+        return resultado
+    }
+
+    override fun marcarNotificacaoLida(acesso: String, idNotificacao: String): NotificacaoPush {
+        require(idNotificacao.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
+        val resposta = requisicao("PUT", "/notificacoes/$idNotificacao/leitura", null, acesso, perfil = true)
+        val resultado = NotificacaoPush.de(resposta)
+        return resultado
     }
 
     override fun consultarCadastro(acesso: String) =

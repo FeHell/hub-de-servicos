@@ -30,6 +30,12 @@ class ApiAutenticacaoTest {
                 Caso("GET $prefixo/eu", 200, usuario, autenticado = true),
                 Caso("PUT /api/v1/app/notificacoes/fcm", 204, "", campo = "token" to "fcm-token-teste", autenticado = true),
                 Caso("DELETE /api/v1/app/notificacoes/fcm", 204, "", campo = "token" to "fcm-token-teste", autenticado = true),
+                Caso("GET /api/v1/app/notificacoes?pagina=0&tamanho=20", 200,
+                    """{"itens":[{"id":"11111111-1111-4111-8111-111111111111","idDisparo":"22222222-2222-4222-8222-222222222222","titulo":"Titulo A","conteudo":"Conteudo A","criadaEm":"2026-12-08T12:00:00Z","lidaEm":null},{"id":"33333333-3333-4333-8333-333333333333","idDisparo":"22222222-2222-4222-8222-222222222222","titulo":"Titulo B","conteudo":"Conteudo B","criadaEm":"2026-12-07T12:00:00Z","lidaEm":"2026-12-07T13:00:00Z"}],"pagina":0,"tamanho":20,"total":2}""",
+                    autenticado = true),
+                Caso("PUT /api/v1/app/notificacoes/11111111-1111-4111-8111-111111111111/leitura", 200,
+                    """{"id":"11111111-1111-4111-8111-111111111111","idDisparo":"22222222-2222-4222-8222-222222222222","titulo":"Titulo A","conteudo":"Conteudo A","criadaEm":"2026-12-08T12:00:00Z","lidaEm":"2026-12-08T13:00:00Z"}""",
+                    autenticado = true),
                 Caso("POST $prefixo/logout", 204, "", autenticado = true),
                 Caso("GET $recebedor", 200, """{"ambiente":"DEV","situacao":"NAO_ENVIADO","pendencias":[]}""",
                     autenticado = true),
@@ -106,6 +112,13 @@ class ApiAutenticacaoTest {
                 assertEquals(email, api.consultar("jwt").email)
                 api.registrarTokenPush("jwt", "fcm-token-teste")
                 api.desativarTokenPush("jwt", "fcm-token-teste")
+                val pagina = api.listarNotificacoes("jwt", 0, 20)
+                assertEquals(2, pagina.total)
+                assertEquals("Titulo A", pagina.itens[0].titulo)
+                assertEquals(null, pagina.itens[0].lidaEm)
+                assertEquals("2026-12-07T13:00:00Z", pagina.itens[1].lidaEm)
+                val marcada = api.marcarNotificacaoLida("jwt", "11111111-1111-4111-8111-111111111111")
+                assertEquals("2026-12-08T13:00:00Z", marcada.lidaEm)
                 api.sair("jwt")
                 val provedor = ProvedorCredenciamento.STONE
                 assertEquals(AmbienteRecebedor.DEV, api.consultarRecebedor("jwt", provedor).ambiente)

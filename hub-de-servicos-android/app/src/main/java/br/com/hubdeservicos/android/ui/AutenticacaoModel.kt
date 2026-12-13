@@ -13,6 +13,9 @@ import br.com.hubdeservicos.android.auth.RascunhoCredenciamento
 import br.com.hubdeservicos.android.auth.RecebedorCredenciamento
 import br.com.hubdeservicos.android.auth.SituacaoRecebedor
 import br.com.hubdeservicos.android.auth.PerfilApi
+import br.com.hubdeservicos.android.auth.NotificacoesApi
+import br.com.hubdeservicos.android.auth.NotificacaoPush
+import br.com.hubdeservicos.android.auth.ResultadoCaixaNotificacoes
 import br.com.hubdeservicos.android.auth.Municipio
 import br.com.hubdeservicos.android.auth.PapelUsuario
 import br.com.hubdeservicos.android.auth.Remuneracao
@@ -27,7 +30,8 @@ import org.json.JSONException
 
 enum class Tela(internal val papelNecessario: PapelUsuario? = null) {
     RESTAURAR, LOGIN, CADASTRO, HOME, PERFIL,
-    CREDENCIAMENTO(PapelUsuario.TRABALHADOR), CARTAO_CREDITO(PapelUsuario.EMPRESA)
+    CREDENCIAMENTO(PapelUsuario.TRABALHADOR), CARTAO_CREDITO(PapelUsuario.EMPRESA),
+    ENCONTRAR_TRABALHADOR(PapelUsuario.EMPRESA)
 }
 
 data class Estado(
@@ -50,7 +54,11 @@ data class Estado(
     val confirmarAlteracaoAprovada: Boolean? = null,
     val cartoes: List<CartaoSeguro> = emptyList(),
     val cartoesCarregados: Boolean = false,
-    val configuracaoCartoes: ConfiguracaoTokenizacao? = null
+    val configuracaoCartoes: ConfiguracaoTokenizacao? = null,
+    // Rascunho local do anúncio de vaga (somente front-end, sem persistência no backend).
+    val anuncio: RascunhoAnuncio = RascunhoAnuncio(),
+    // Tela de origem quando o cadastro de cartão é aberto a partir do anúncio.
+    val retornoCartao: Tela? = null
 ) {
     internal fun reiniciarCredenciamento(): Estado = copy(
         credenciamento = RascunhoCredenciamento(), recebedor = null, novoCredenciamento = true,
@@ -72,7 +80,7 @@ data class Estado(
 }
 
 class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: PerfilApi,
-                        private val apiCredenciamento: CredenciamentoApi,
+                        private val apiCredenciamento: CredenciamentoApi, private val apiNotificacoes: NotificacoesApi,
                         private val buscarTokenPush: (((String) -> Unit) -> Unit) = {}) {
     private val fila = Executors.newSingleThreadExecutor()
     private val filaCep = Executors.newSingleThreadExecutor()
@@ -107,6 +115,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         when (tela) {
             Tela.CREDENCIAMENTO -> abrirCredenciamento()
             Tela.CARTAO_CREDITO -> abrirCartaoCredito()
+            Tela.ENCONTRAR_TRABALHADOR -> abrirEncontrarTrabalhador()
             else -> if (!estado.carregando) atualizar(Estado(tela, email = estado.email))
         }
     }
@@ -116,6 +125,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             Tela.CADASTRO -> mudarTela(Tela.LOGIN)
             Tela.PERFIL -> voltarHome()
             Tela.CARTAO_CREDITO -> fecharCartaoCredito()
+            Tela.ENCONTRAR_TRABALHADOR -> fecharEncontrarTrabalhador()
             Tela.CREDENCIAMENTO -> {
                 if (!estado.carregando) {
                     if (estado.etapaCredenciamento == 0) fecharCredenciamento()
@@ -196,15 +206,21 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         }
     }
 
-    fun abrirCartaoCredito() {
+    fun abrirCartaoCredito(retorno: Tela? = null) {
         if (estado.carregando || !estado.podeAcessar(Tela.CARTAO_CREDITO)) return
         atualizar(estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = emptyList(), cartoesCarregados = false,
-            configuracaoCartoes = null,
+            configuracaoCartoes = null, retornoCartao = retorno,
             carregando = false, mensagem = null, erro = null, erroPerfil = null))
         executar(cadastral = true) {
             val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
             estado.copy(tela = Tela.CARTAO_CREDITO, cartoes = cartoes, cartoesCarregados = true, carregando = false)
         }
+    }
+
+    // Abre o cadastro de cartão a partir do anúncio e volta para ele ao concluir/fechar.
+    fun abrirCadastroCartaoDoAnuncio() {
+        if (estado.carregando || estado.tela != Tela.ENCONTRAR_TRABALHADOR) return
+        abrirCartaoCredito(Tela.ENCONTRAR_TRABALHADOR)
     }
 
     fun adicionarCartao(numero: String, titular: String, documento: String, validade: String, cvv: String) {
@@ -227,7 +243,40 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     }
 
     fun fecharCartaoCredito() {
-        if (!estado.carregando && estado.tela == Tela.CARTAO_CREDITO) atualizar(estado.copy(tela = Tela.HOME))
+        if (estado.carregando || estado.tela != Tela.CARTAO_CREDITO) return
+        val retorno = estado.retornoCartao
+        if (retorno == Tela.ENCONTRAR_TRABALHADOR) {
+            atualizar(estado.copy(tela = retorno, retornoCartao = null, cartoes = emptyList(),
+                cartoesCarregados = false, mensagem = null, erro = null, erroPerfil = null))
+            executar(cadastral = true) {
+                val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
+                estado.copy(cartoes = cartoes, cartoesCarregados = true, carregando = false)
+            }
+        } else {
+            atualizar(estado.copy(tela = Tela.HOME, retornoCartao = null))
+        }
+    }
+
+    fun abrirEncontrarTrabalhador() {
+        if (estado.carregando || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR)) return
+        atualizar(estado.copy(tela = Tela.ENCONTRAR_TRABALHADOR, anuncio = RascunhoAnuncio(),
+            cartoes = emptyList(), cartoesCarregados = false, retornoCartao = null,
+            carregando = false, mensagem = null, erro = null, erroPerfil = null))
+        executar(cadastral = true) {
+            val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
+            estado.copy(cartoes = cartoes, cartoesCarregados = true, carregando = false)
+        }
+    }
+
+    fun fecharEncontrarTrabalhador() {
+        if (!estado.carregando && estado.tela == Tela.ENCONTRAR_TRABALHADOR) {
+            atualizar(estado.copy(tela = Tela.HOME))
+        }
+    }
+
+    // Atualiza o rascunho local sem notificar a tela: a própria view já reflete a escolha.
+    internal fun guardarRascunhoAnuncio(rascunho: RascunhoAnuncio) {
+        estado = estado.copy(anuncio = rascunho)
     }
 
     private fun podeEditarCredenciamento() = estado.tela == Tela.CREDENCIAMENTO &&
@@ -383,6 +432,30 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             }.getOrNull()
             principal.post { if (estado.usuario?.id == idUsuario) receber(resultado) }
         }
+    }
+
+    internal fun abrirCaixaDeNotificacoes(idUsuario: String,
+                                         receber: (ResultadoCaixaNotificacoes?) -> Unit) {
+        operarMunicipio(idUsuario, { acesso ->
+            val pagina = apiNotificacoes.listarNotificacoes(acesso, 0, 20)
+            var falhaMarcarLeitura = false
+            val itens = mutableListOf<NotificacaoPush>()
+            for (item in pagina.itens) {
+                if (item.lidaEm == null) {
+                    val marcada = runCatching { apiNotificacoes.marcarNotificacaoLida(acesso, item.id) }.getOrNull()
+                    if (marcada != null) {
+                        itens.add(marcada)
+                    } else {
+                        falhaMarcarLeitura = true
+                        itens.add(item)
+                    }
+                } else {
+                    itens.add(item)
+                }
+            }
+            val resultado = ResultadoCaixaNotificacoes(itens.toList(), falhaMarcarLeitura)
+            resultado
+        }, receber)
     }
 
     fun voltarHome() = executar(cadastral = true) {

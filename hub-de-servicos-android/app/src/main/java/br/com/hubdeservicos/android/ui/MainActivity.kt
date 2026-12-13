@@ -5,6 +5,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +20,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -35,6 +38,7 @@ class MainActivity : Activity() {
     private var estadoExibido: Estado? = null
     private var visivel = false
     private lateinit var conteudo: LinearLayout
+    private lateinit var gaveta: GavetaNotificacoesView
     private lateinit var scroll: ScrollView
     private var ultimaTela: Tela? = null
     private var ultimaEtapa: Int? = null
@@ -82,7 +86,26 @@ class MainActivity : Activity() {
                 conteudo.layoutParams = conteudo.layoutParams.apply { width = largura }
             }
         }
-        setContentView(scroll)
+        gaveta = GavetaNotificacoesView(this) { idUsuario, receber ->
+            model.abrirCaixaDeNotificacoes(idUsuario, receber)
+        }
+        gaveta.setOnApplyWindowInsetsListener { view, insets ->
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val bordas = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bordas.left, bordas.top, bordas.right, bordas.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                view.setPadding(
+                    insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom
+                )
+            }
+            insets
+        }
+        val raiz = FrameLayout(this)
+        raiz.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        raiz.addView(gaveta, FrameLayout.LayoutParams(-1, -1))
+        setContentView(raiz)
         centro.requestFocus()
     }
 
@@ -99,7 +122,11 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (!model.voltar()) super.onBackPressed()
+        if (::gaveta.isInitialized && gaveta.estaAberta()) {
+            gaveta.fechar()
+        } else if (!model.voltar()) {
+            super.onBackPressed()
+        }
     }
 
     private fun atualizarBotaoVoltar(tela: Tela?) {
@@ -107,7 +134,9 @@ class MainActivity : Activity() {
         val secundaria = tela == Tela.CADASTRO || tela == Tela.PERFIL ||
             tela?.papelNecessario != null
         if (secundaria && callbackVoltar == null) {
-            val callback = OnBackInvokedCallback { model.voltar() }
+            val callback = OnBackInvokedCallback {
+                if (::gaveta.isInitialized && gaveta.estaAberta()) gaveta.fechar() else model.voltar()
+            }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
             callbackVoltar = callback
         } else if (!secundaria) {
@@ -131,6 +160,7 @@ class MainActivity : Activity() {
         localizacao.parar()
         estadoExibido = null
         atualizarBotaoVoltar(null)
+        if (::gaveta.isInitialized) gaveta.dispensar()
         confirmacaoSaida?.dismiss()
         model.observar(null)
         ultimaTela = null
@@ -140,6 +170,7 @@ class MainActivity : Activity() {
 
     private fun renderizar(estado: Estado) {
         estadoExibido = estado
+        if (::gaveta.isInitialized && estado.usuario == null) gaveta.dispensar()
         if (estado.tela == Tela.LOGIN || estado.tela == Tela.CADASTRO) localizacao.encerrarSessao()
         val anterior = ultimaTela
         val mudouTela = anterior != estado.tela
@@ -162,7 +193,7 @@ class MainActivity : Activity() {
             Tela.LOGIN, Tela.CADASTRO -> formulario(estado)
             Tela.HOME -> {
                 val usuario = requireNotNull(estado.usuario)
-                conteudo.adicionar(marca())
+                conteudo.adicionar(marca(true))
                 conteudo.adicionar(HomeView(this, usuario, estado, model::abrirPerfil, ::confirmarSaida,
                     model::selecionarPapel, situacaoLocalizacao, localizacao::atualizar, model::mudarTela), 22)
                 if (mudouTela) conteudo.post {
@@ -172,19 +203,26 @@ class MainActivity : Activity() {
                 }
             }
             Tela.CREDENCIAMENTO -> {
-                conteudo.adicionar(marca())
+                conteudo.adicionar(marca(true))
                 conteudo.adicionar(CredenciamentoView(this, estado, model), 22)
             }
             Tela.CARTAO_CREDITO -> {
-                conteudo.adicionar(marca())
+                conteudo.adicionar(marca(true))
                 val formulario = CartaoCreditoView(this, estado, model::adicionarCartao, model::excluirCartao,
-                    model::fecharCartaoCredito)
+                    model::fecharCartaoCredito,
+                    if (estado.retornoCartao == Tela.ENCONTRAR_TRABALHADOR) R.string.voltar_anuncio
+                    else R.string.perfil_voltar)
                 formularioCartao = formulario
                 conteudo.adicionar(formulario, 22)
             }
             Tela.PERFIL -> {
-                conteudo.adicionar(marca())
+                conteudo.adicionar(marca(true))
                 conteudo.adicionar(CadastroView(this, estado, model), 22)
+            }
+            Tela.ENCONTRAR_TRABALHADOR -> {
+                conteudo.adicionar(marca(true))
+                conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
+                    model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio), 22)
             }
         }
         if (mudouTela) animarEntrada(animar)
@@ -329,7 +367,12 @@ class MainActivity : Activity() {
         campo.requestFocus()
     }
 
-    private fun marca() = LinearLayout(this).apply {
+    private fun abrirNotificacoes() {
+        val idUsuario = estadoExibido?.usuario?.id ?: return
+        if (::gaveta.isInitialized) gaveta.abrir(idUsuario)
+    }
+
+    private fun marca(mostrarNotificacoes: Boolean = false) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         val simbolo = ImageView(context).apply {
@@ -341,6 +384,16 @@ class MainActivity : Activity() {
         addView(simbolo, LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(texto(getString(R.string.app_name), 25, R.color.gastro_oliva, serifa),
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        if (mostrarNotificacoes) {
+            val sino = ImageButton(context).apply {
+                setImageResource(R.drawable.ic_notificacao)
+                imageTintList = ColorStateList.valueOf(getColor(R.color.gastro_oliva))
+                background = acaoVisual(R.color.gastro_terracota_clara, 12)
+                contentDescription = getString(R.string.notificacoes_abrir)
+                setOnClickListener { abrirNotificacoes() }
+            }
+            addView(sino, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
     }
 
     private fun painel() = LinearLayout(this).apply {
