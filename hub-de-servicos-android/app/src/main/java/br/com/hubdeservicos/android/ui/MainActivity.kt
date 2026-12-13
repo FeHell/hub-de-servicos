@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private var ultimaTela: Tela? = null
     private var ultimaEtapa: Int? = null
     private var formularioCartao: CartaoCreditoView? = null
+    private var telaLocalizacao: LocalizacaoVagaView? = null
     private var callbackVoltar: OnBackInvokedCallback? = null
     private var confirmacaoSaida: AlertDialog? = null
     private var pediuPermissaoNotificacoes = false
@@ -113,6 +114,7 @@ class MainActivity : Activity() {
         super.onStart()
         visivel = true
         model.observar(::renderizar)
+        telaLocalizacao?.aoRetomar()
     }
 
     override fun onResume() {
@@ -158,6 +160,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         visivel = false
         localizacao.parar()
+        telaLocalizacao?.aoPausar()
         estadoExibido = null
         atualizarBotaoVoltar(null)
         if (::gaveta.isInitialized) gaveta.dispensar()
@@ -181,11 +184,17 @@ class MainActivity : Activity() {
         val animar = anterior != null && mudouTela && estado.tela != Tela.RESTAURAR
         ultimaTela = estado.tela
         atualizarBotaoVoltar(estado.tela)
+        // A tela de mapa cuida do próprio estado (centro, marcador e busca); não a
+        // reconstruímos quando o model apenas revalida o perfil ao voltar para o app.
+        if (estado.tela == Tela.LOCALIZACAO_VAGA && anterior == Tela.LOCALIZACAO_VAGA &&
+            telaLocalizacao != null
+        ) return
         if (atualizarFormularioCartao) {
             formularioCartao?.atualizar(estado)
             return
         }
         if (estado.tela != Tela.CARTAO_CREDITO) formularioCartao = null
+        if (estado.tela != Tela.LOCALIZACAO_VAGA) telaLocalizacao = null
         conteudo.removeAllViews()
         if (mudouTela || mudouEtapa) scroll.scrollTo(0, 0)
         when (estado.tela) {
@@ -223,6 +232,13 @@ class MainActivity : Activity() {
                 conteudo.adicionar(marca(true))
                 conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
                     model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio), 22)
+            }
+            Tela.LOCALIZACAO_VAGA -> {
+                conteudo.adicionar(marca(true))
+                val mapa = LocalizacaoVagaView(this, estado, model::fecharLocalizacaoVaga,
+                    model::salvarLocalizacaoVaga)
+                telaLocalizacao = mapa
+                conteudo.adicionar(mapa, 22)
             }
         }
         if (mudouTela) animarEntrada(animar)

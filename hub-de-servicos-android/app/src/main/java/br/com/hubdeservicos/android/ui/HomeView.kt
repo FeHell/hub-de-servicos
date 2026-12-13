@@ -2,7 +2,6 @@ package br.com.hubdeservicos.android.ui
 
 import android.content.Context
 import android.graphics.Typeface
-import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.ImageView
@@ -37,22 +36,6 @@ internal class HomeView(
             ModoHome.AMBOS -> R.string.home_painel_ambos_descricao
             else -> null
         }
-        val tituloOportunidades = when (modo) {
-            ModoHome.EMPRESA -> R.string.home_oportunidades_empresa
-            ModoHome.TRABALHADOR -> R.string.home_oportunidades_trabalhador
-            else -> R.string.home_oportunidades
-        }
-        val vazioOportunidades = when (modo) {
-            ModoHome.EMPRESA -> R.string.home_oportunidades_vazio_empresa
-            ModoHome.TRABALHADOR -> R.string.home_oportunidades_vazio_trabalhador
-            ModoHome.AMBOS -> R.string.home_oportunidades_vazio_ambos
-            else -> R.string.home_oportunidades_vazio
-        }
-        val iconeOportunidades = if (modo == ModoHome.TRABALHADOR) {
-            R.drawable.gastro_trabalhador
-        } else {
-            R.drawable.gastro_oportunidades
-        }
         val apresentacao = LinearLayout(context).apply {
             orientation = VERTICAL
             clipToOutline = true
@@ -85,6 +68,17 @@ internal class HomeView(
                 abrirTela(Tela.ENCONTRAR_TRABALHADOR)
             }, 12)
         }
+        if (estado.podeAcessar(Tela.LOCALIZACAO_VAGA)) {
+            adicionar(context.botaoCadastro(R.string.localizacao_vaga_botao, !estado.carregando, false) {
+                abrirTela(Tela.LOCALIZACAO_VAGA)
+            }, 12)
+            estado.localizacaoVaga?.let { local ->
+                adicionar(context.texto(
+                    context.getString(R.string.localizacao_vaga_resumo, resumirEndereco(local.rotulo)),
+                    14, R.color.gastro_texto_suave
+                ).apply { maxLines = 2 }, 6)
+            }
+        }
         if (estado.podeAcessar(Tela.CARTAO_CREDITO)) {
             adicionar(context.botaoCadastro(R.string.cartao_credito_titulo, !estado.carregando, false) {
                 abrirTela(Tela.CARTAO_CREDITO)
@@ -95,23 +89,6 @@ internal class HomeView(
                 .apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }, 12)
         }
         adicionar(PendenciasCadastroView(context, estado.perfil, !estado.carregando, abrirPerfil), 16)
-
-        adicionar(context.texto(context.getString(tituloOportunidades), 23, R.color.gastro_oliva, serifa)
-            .apply { isAccessibilityHeading = true }, 24)
-
-        val vazio = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(14), context.dp(16), context.dp(14), context.dp(16))
-            background = context.superficie(R.color.gastro_papel, 14, R.color.gastro_linha)
-            addView(ImageView(context).apply {
-                setImageResource(iconeOportunidades)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LayoutParams(context.dp(26), context.dp(26)))
-            addView(context.texto(context.getString(vazioOportunidades), 15, R.color.gastro_texto_suave),
-                LayoutParams(0, -2, 1f).apply { marginStart = context.dp(12) })
-        }
-        adicionar(vazio, 10)
 
         adicionar(Button(context).apply {
             setText(R.string.sair)

@@ -31,7 +31,7 @@ import org.json.JSONException
 enum class Tela(internal val papelNecessario: PapelUsuario? = null) {
     RESTAURAR, LOGIN, CADASTRO, HOME, PERFIL,
     CREDENCIAMENTO(PapelUsuario.TRABALHADOR), CARTAO_CREDITO(PapelUsuario.EMPRESA),
-    ENCONTRAR_TRABALHADOR(PapelUsuario.EMPRESA)
+    ENCONTRAR_TRABALHADOR(PapelUsuario.EMPRESA), LOCALIZACAO_VAGA(PapelUsuario.EMPRESA)
 }
 
 data class Estado(
@@ -58,7 +58,9 @@ data class Estado(
     // Rascunho local do anúncio de vaga (somente front-end, sem persistência no backend).
     val anuncio: RascunhoAnuncio = RascunhoAnuncio(),
     // Tela de origem quando o cadastro de cartão é aberto a partir do anúncio.
-    val retornoCartao: Tela? = null
+    val retornoCartao: Tela? = null,
+    // Ponto escolhido no mapa para a vaga (somente front-end, sem persistência no backend).
+    val localizacaoVaga: LocalizacaoVaga? = null
 ) {
     internal fun reiniciarCredenciamento(): Estado = copy(
         credenciamento = RascunhoCredenciamento(), recebedor = null, novoCredenciamento = true,
@@ -116,6 +118,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             Tela.CREDENCIAMENTO -> abrirCredenciamento()
             Tela.CARTAO_CREDITO -> abrirCartaoCredito()
             Tela.ENCONTRAR_TRABALHADOR -> abrirEncontrarTrabalhador()
+            Tela.LOCALIZACAO_VAGA -> abrirLocalizacaoVaga()
             else -> if (!estado.carregando) atualizar(Estado(tela, email = estado.email))
         }
     }
@@ -126,6 +129,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             Tela.PERFIL -> voltarHome()
             Tela.CARTAO_CREDITO -> fecharCartaoCredito()
             Tela.ENCONTRAR_TRABALHADOR -> fecharEncontrarTrabalhador()
+            Tela.LOCALIZACAO_VAGA -> fecharLocalizacaoVaga()
             Tela.CREDENCIAMENTO -> {
                 if (!estado.carregando) {
                     if (estado.etapaCredenciamento == 0) fecharCredenciamento()
@@ -272,6 +276,24 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         if (!estado.carregando && estado.tela == Tela.ENCONTRAR_TRABALHADOR) {
             atualizar(estado.copy(tela = Tela.HOME))
         }
+    }
+
+    fun abrirLocalizacaoVaga() {
+        if (estado.carregando || !estado.podeAcessar(Tela.LOCALIZACAO_VAGA)) return
+        atualizar(estado.copy(tela = Tela.LOCALIZACAO_VAGA,
+            carregando = false, mensagem = null, erro = null, erroPerfil = null))
+    }
+
+    fun fecharLocalizacaoVaga() {
+        if (estado.tela == Tela.LOCALIZACAO_VAGA) {
+            atualizar(estado.copy(tela = Tela.HOME))
+        }
+    }
+
+    // Guarda o ponto escolhido apenas na memória; a persistência virá em outra etapa.
+    fun salvarLocalizacaoVaga(localizacao: LocalizacaoVaga) {
+        if (estado.tela != Tela.LOCALIZACAO_VAGA) return
+        atualizar(estado.copy(tela = Tela.HOME, localizacaoVaga = localizacao))
     }
 
     // Atualiza o rascunho local sem notificar a tela: a própria view já reflete a escolha.

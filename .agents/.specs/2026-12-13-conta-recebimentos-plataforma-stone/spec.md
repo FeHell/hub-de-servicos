@@ -11,8 +11,8 @@ Permitir que a administração cadastre, acompanhe, edite e desvincule uma conta
 - A conta de cada ambiente é uma entidade da plataforma, sem credenciamento ou usuário trabalhador fictício.
 - Dados cadastrais e bancários persistidos devem ser criptografados no backend. Logs e respostas não devem expor credenciais nem dados sensíveis desnecessários.
 - O painel mostra ambiente, situação local, status retornado pela Pagar.me e identificador do recebedor. A consulta de andamento atualiza o status junto ao provedor.
-- A conta selecionada deve atualizar `stone.<ambiente>.recipientMaster`, para ser a referência do recebedor principal daquele ambiente.
-- A edição reusa as operações suportadas pelo fluxo existente: alteração da conta bancária de recebedor ativo; informações cadastrais ficam sujeitas às limitações da API e validação Pagar.me.
+- `stone.<ambiente>.recipientMaster` só aponta para o recebedor daquele ambiente depois que a Pagar.me informa `ACTIVE`; se o status deixar de ser `ACTIVE`, a referência é limpa.
+- A edição reusa a operação bancária já implementada para recebedor ativo. Titular e demais dados cadastrais ficam bloqueados após o envio; trocar o titular exige desvincular e cadastrar outro recebedor.
 - Excluir remove a associação local, limpa a referência `recipientMaster` e apaga os dados sensíveis locais. A API pública V5 não documenta exclusão remota do recebedor; o painel deve explicar que o cadastro pode continuar na Pagar.me.
 - Nunca alternar `DEV_MODE` para criar ou consultar a conta de outro ambiente.
 

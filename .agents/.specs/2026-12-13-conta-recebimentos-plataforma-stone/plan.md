@@ -13,5 +13,6 @@
 - Uma conta ativa por ambiente. A troca ocorre desvinculando a atual e cadastrando a nova; o histórico lógico não mantém dados pessoais após exclusão.
 - O formulário reaproveita o contrato `DadosBean` já aceito pelo serviço de recebedores, incluindo PF/PJ, representante e dados bancários.
 - Cadastro pode chamar diretamente a Pagar.me no ambiente selecionado; ambiguidade de rede deve ser reconciliada pela referência única `code` antes de permitir duplicação.
-- A alteração de conta bancária de recebedor aprovado usa a operação existente do cliente; alterações fora dos campos suportados pelo provedor são reportadas ao painel sem afirmar sucesso remoto.
+- A alteração de conta bancária de recebedor aprovado usa a operação existente do cliente; titular e outros dados já preenchidos ficam bloqueados conforme a API V5.
+- `recipientMaster` só é preenchido para status `ACTIVE`; se o recebedor deixar de estar ativo, a referência daquele ambiente é removida.
 - A remoção é apenas local/desvinculação; sua limitação deve ser explicada em confirmação e resultado.
