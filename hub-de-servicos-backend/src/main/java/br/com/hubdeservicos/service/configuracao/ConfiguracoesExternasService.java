@@ -79,6 +79,10 @@ public class ConfiguracoesExternasService {
         var alteradas = new LinkedHashSet<ConfiguracaoSistemaEntity>();
         for (var atualizacao : valores.entrySet()) {
             String chave = atualizacao.getKey();
+            if (servico == ServicoExterno.STONE && chave.endsWith(".recipientMaster")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "O recebedor principal é gerenciado pelo cadastro de conta de recebimentos.");
+            }
             String valor = atualizacao.getValue() == null ? "" : atualizacao.getValue().strip();
             var entrada = entradas.get(chave);
             if (!chaves.contains(chave) || entrada == null) {
@@ -212,7 +216,11 @@ public class ConfiguracoesExternasService {
     }
 
     public StoneVO lerStone() {
-        var ambiente = ambientes.atual();
+        return lerStone(ambientes.atual());
+    }
+
+    /** Lê credenciais do ambiente solicitado, sem alterar a seleção global DEV_MODE. */
+    public StoneVO lerStone(AmbienteServicosService.Ambiente ambiente) {
         var chaves = ambiente == AmbienteServicosService.Ambiente.DEV ? STONE_DEV : STONE_PROD;
         var entradas = repositorio.findByServicoOrderByChave(ServicoExterno.STONE.name());
         var valores = chaves.stream().map(chave -> valorAtivo(entradas, chave, sensivel(chave))).toList();
@@ -231,6 +239,30 @@ public class ConfiguracoesExternasService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Credencial Stone indisponível no ambiente selecionado.");
         }
+    }
+
+    @Transactional
+    public AtualizacaoRecebedorPrincipal atualizarRecebedorPrincipal(AmbienteServicosService.Ambiente ambiente,
+            String idRecebedor) {
+        String chave = ambiente == AmbienteServicosService.Ambiente.DEV ? "stone.dev.recipientMaster"
+                : "stone.prod.recipientMaster";
+        var entrada = repositorio.findForUpdateByServicoOrderByChave(ServicoExterno.STONE.name()).stream()
+                .filter(item -> item.getChave().equals(chave)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "A referência do recebedor principal não está configurada para " + ambiente + "."));
+        if (entrada.getStatus() != StatusCadastro.ATIVO || entrada.isSensivel()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "A referência do recebedor principal está indisponível para " + ambiente + ".");
+        }
+        String valor = idRecebedor == null ? "" : idRecebedor;
+        boolean alterada = !entrada.getValor().equals(valor);
+        if (alterada) {
+            entrada.atualizarValor(valor, relogio.instant());
+        }
+        return new AtualizacaoRecebedorPrincipal(entrada.getId(), alterada);
+    }
+
+    public record AtualizacaoRecebedorPrincipal(java.util.UUID id, boolean alterada) {
     }
 
     public FirebaseAndroidVO lerFirebaseAndroid() {

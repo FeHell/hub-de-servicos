@@ -18,7 +18,11 @@ public class AutenticacaoPagarme {
     }
 
     public ContaVO selecionarConta() {
-        StoneVO stone = configuracoes.lerStone();
+        return selecionarConta(configuracoes.lerStone().getAmbiente());
+    }
+
+    public ContaVO selecionarConta(Ambiente ambiente) {
+        StoneVO stone = configuracoes.lerStone(ambiente);
         String segredo = stone.getSecretKey();
         if (segredo == null || segredo.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,

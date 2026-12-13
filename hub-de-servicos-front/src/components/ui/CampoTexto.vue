@@ -1,18 +1,87 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{
+const props = defineProps<{
   id: string
   rotulo: string
   tipo?: 'text' | 'email' | 'password' | 'date' | 'tel'
   erro?: string
   descricao?: string
   autocomplete?: string
+  formatarEntrada?: (valor: string) => string
+  entradaNumerica?: boolean
+  cursorAlfanumerico?: boolean
+  limparAoApagarUltimo?: boolean
 }>()
 const valor = defineModel<string>({ default: '' })
 const entrada = ref<HTMLInputElement>()
 defineExpose({ focar: () => entrada.value?.focus() })
+
+watch(
+  () => [valor.value, props.formatarEntrada] as const,
+  ([atual, formatarEntrada]) => {
+    if (!formatarEntrada) return
+    const formatado = formatarEntrada(atual)
+    if (formatado !== atual) valor.value = formatado
+  },
+  { immediate: true },
+)
+
+function atualizar(evento: Event) {
+  const input = evento.currentTarget as HTMLInputElement
+  const bruto = input.value
+  const anterior = valor.value
+  const cursor = input.selectionStart ?? bruto.length
+  const textoAntesDoCursor = bruto.slice(0, cursor)
+  const digitosAntes = textoAntesDoCursor.replace(
+    props.cursorAlfanumerico ? /[^0-9A-Z]/gi : /\D/g,
+    '',
+  ).length
+  let formatado = props.formatarEntrada ? props.formatarEntrada(bruto) : bruto
+
+  if (
+    props.limparAoApagarUltimo &&
+    'inputType' in evento &&
+    typeof evento.inputType === 'string' &&
+    evento.inputType.startsWith('delete') &&
+    bruto.length < anterior.length
+  ) {
+    const centavosAntes = Number(anterior.replace(/\D/g, '').slice(0, 12) || 0)
+    if (centavosAntes <= 1) formatado = ''
+  }
+
+  valor.value = formatado
+  input.value = formatado
+  if (props.formatarEntrada) {
+    const posicao = posicionarCursor(
+      formatado,
+      digitosAntes,
+      cursor >= bruto.length,
+      props.cursorAlfanumerico ?? false,
+    )
+    void nextTick(() => input.setSelectionRange(posicao, posicao))
+  }
+}
+
+function posicionarCursor(
+  texto: string,
+  quantidade: number,
+  noFim: boolean,
+  aceitarLetras: boolean,
+) {
+  if (noFim) return texto.length
+  const caractereValido = aceitarLetras ? /[0-9A-Z]/i : /[0-9]/
+  if (quantidade <= 0) {
+    const primeiraParte = texto.search(caractereValido)
+    return primeiraParte < 0 ? 0 : primeiraParte
+  }
+  let encontrados = 0
+  for (let indice = 0; indice < texto.length; indice += 1) {
+    if (caractereValido.test(texto[indice]) && ++encontrados === quantidade) return indice + 1
+  }
+  return texto.length
+}
 </script>
 
 <template>
@@ -22,9 +91,11 @@ defineExpose({ focar: () => entrada.value?.focus() })
       <input
         :id="id"
         ref="entrada"
-        v-model="valor"
+        :value="valor"
+        @input="atualizar"
         v-bind="$attrs"
         :type="tipo || 'text'"
+        :inputmode="entradaNumerica ? 'numeric' : undefined"
         :autocomplete="autocomplete"
         :aria-invalid="!!erro"
         :aria-describedby="[descricao, erro && id + '-erro'].filter(Boolean).join(' ') || undefined"

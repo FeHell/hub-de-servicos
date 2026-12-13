@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
 import CampoSelecao from '@/components/ui/CampoSelecao.vue'
 import CampoTexto from '@/components/ui/CampoTexto.vue'
+import ContasRecebimentoPlataforma from './ContasRecebimentoPlataforma.vue'
 import { ErroApi } from '@/services/clienteHttp'
 import { useConfiguracaoApi, type ServicoExterno } from '../services/configuracaoApi'
 
@@ -90,12 +91,16 @@ async function selecionarContaServico(evento: Event, chave: string) {
       typeof dados.private_key !== 'string' ||
       !dados.private_key.includes('-----BEGIN PRIVATE KEY-----')
     ) {
-      throw new Error('O arquivo selecionado não parece ser uma chave de conta de serviço Firebase.')
+      throw new Error(
+        'O arquivo selecionado não parece ser uma chave de conta de serviço Firebase.',
+      )
     }
     const chaveProjeto = chave.replace(/serviceAccountJson$/, 'projectId')
     const projetoConfigurado = entradas.value[chaveProjeto]?.trim() ?? ''
     if (dados.project_id !== projetoConfigurado) {
-      throw new Error('A chave pertence a outro projeto Firebase. Confira o ID do projeto deste ambiente.')
+      throw new Error(
+        'A chave pertence a outro projeto Firebase. Confira o ID do projeto deste ambiente.',
+      )
     }
     credenciaisFirebaseSelecionadas.value = {
       ...credenciaisFirebaseSelecionadas.value,
@@ -143,7 +148,8 @@ async function salvar() {
         : 'Confira os dados informados para este ambiente.'
     }
     if (falha instanceof ErroApi && falha.status === 503) {
-      erro.value = 'Não foi possível criptografar a credencial. Verifique a chave mestra configurada no backend.'
+      erro.value =
+        'Não foi possível criptografar a credencial. Verifique a chave mestra configurada no backend.'
     }
   } finally {
     salvando.value = false
@@ -175,8 +181,14 @@ async function salvar() {
           :opcoes="opcoesEnvio"
           :disabled="salvando || campo.status !== 'ATIVO'"
         />
-        <div v-else-if="firebaseAndroid && campo.sensivel && campo.chave.endsWith('.serviceAccountJson')">
-          <label :for="id(campo.chave)">{{ rotulos[campo.chave] ?? 'Conta de serviço Firebase' }}</label>
+        <div
+          v-else-if="
+            firebaseAndroid && campo.sensivel && campo.chave.endsWith('.serviceAccountJson')
+          "
+        >
+          <label :for="id(campo.chave)">{{
+            rotulos[campo.chave] ?? 'Conta de serviço Firebase'
+          }}</label>
           <input
             :id="id(campo.chave)"
             type="file"
@@ -188,7 +200,9 @@ async function salvar() {
           <p :id="id(campo.chave) + '-estado'" class="estado" role="status">
             {{
               nomesArquivosFirebase[campo.chave] ??
-              (campo.configurada ? 'Credencial configurada. Selecione um JSON para substituí-la.' : 'Credencial não configurada.')
+              (campo.configurada
+                ? 'Credencial configurada. Selecione um JSON para substituí-la.'
+                : 'Credencial não configurada.')
             }}
           </p>
         </div>
@@ -203,7 +217,10 @@ async function salvar() {
           autocorrect="off"
           :descricao="campo.sensivel ? id(campo.chave) + '-estado' : undefined"
           :disabled="salvando"
-          :readonly="campo.status !== 'ATIVO'"
+          :readonly="
+            campo.status !== 'ATIVO' ||
+            (servico === 'STONE' && campo.chave.endsWith('.recipientMaster'))
+          "
           maxlength="2048"
           spellcheck="false"
         />
@@ -212,6 +229,7 @@ async function salvar() {
         </p>
       </div>
     </div>
+    <ContasRecebimentoPlataforma v-if="servico === 'STONE' && detalhe && campos.length" />
     <p
       v-if="
         servico === 'STONE' &&
@@ -227,7 +245,8 @@ async function salvar() {
       salva.
     </p>
     <p v-if="firebaseAndroid && detalhe && campos.length" class="estado">
-      As chaves JSON são armazenadas criptografadas. O painel exibe apenas se há credencial cadastrada.
+      As chaves JSON são armazenadas criptografadas. O painel exibe apenas se há credencial
+      cadastrada.
     </p>
     <p v-if="firebaseAndroid && detalhe && !campos.length" class="erro" role="alert">
       Configurações do Firebase indisponíveis.

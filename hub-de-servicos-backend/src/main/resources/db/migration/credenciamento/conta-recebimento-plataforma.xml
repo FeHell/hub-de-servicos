@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="1-conta-recebimento-plataforma-stone" author="sistema">
+        <sql>
+            CREATE TABLE stone_conta_recebimento_plataforma (
+                ambiente VARCHAR(4) PRIMARY KEY CHECK (ambiente IN ('DEV', 'PROD')),
+                id_registro UUID NOT NULL UNIQUE,
+                dados_protegidos TEXT,
+                id_recebedor VARCHAR(128),
+                situacao VARCHAR(24) NOT NULL CHECK (situacao IN ('NAO_CADASTRADO', 'EM_ANALISE', 'FALHA', 'INDETERMINADO', 'CRIADO', 'EXCLUIDO')),
+                status_provedor VARCHAR(20) CHECK (status_provedor IS NULL OR status_provedor IN ('REGISTRATION', 'AFFILIATION', 'ACTIVE', 'REFUSED', 'SUSPENDED', 'INACTIVE', 'BLOCKED')),
+                erro_sanitizado VARCHAR(40) CHECK (erro_sanitizado IS NULL OR erro_sanitizado IN ('DADOS_RECUSADOS', 'AUTENTICACAO', 'RESPOSTA_INDETERMINADA', 'ATUALIZACAO_RESTRITA')),
+                campos_recusados VARCHAR(1000),
+                tentativa_ref UUID,
+                data_criacao TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                data_atualizacao TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                excluido_em TIMESTAMPTZ,
+                CHECK ((situacao IN ('NAO_CADASTRADO', 'EXCLUIDO') AND id_recebedor IS NULL)
+                    OR situacao NOT IN ('NAO_CADASTRADO', 'EXCLUIDO')),
+                CHECK ((situacao = 'EXCLUIDO' AND dados_protegidos IS NULL AND excluido_em IS NOT NULL)
+                    OR situacao &lt;&gt; 'EXCLUIDO')
+            );
+            COMMENT ON COLUMN stone_conta_recebimento_plataforma.dados_protegidos IS
+                'JSON de dados cadastrais e bancários criptografado pelo backend com AES-GCM.';
+            INSERT INTO stone_conta_recebimento_plataforma (ambiente, id_registro, situacao)
+                VALUES ('DEV', 'eaf21b2a-276b-4253-a968-3bead58ad001', 'NAO_CADASTRADO'),
+                       ('PROD', 'eaf21b2a-276b-4253-a968-3bead58ad002', 'NAO_CADASTRADO');
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -103,13 +103,8 @@ public class ClienteRecebedorPagarme {
     public ResultadoBean criar(AutenticacaoPagarme.ContaVO conta, PagarmeRecebedorBean payload, UUID tentativa) {
 
         try {
-            try {
-                log.info("Requisição Pagar.me: tentativa={} ambiente={} método=POST URL={} payload=\n{}", tentativa,
-                        conta.getAmbiente(), RECEBEDORES,
-                        json.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
-            } catch (com.fasterxml.jackson.core.JsonProcessingException erro) {
-                log.warn("Não foi possível imprimir o payload Pagar.me da tentativa {}", tentativa);
-            }
+            log.info("Requisição Pagar.me: tentativa={} ambiente={} método=POST URL={}", tentativa,
+                    conta.getAmbiente(), RECEBEDORES);
 
             return cliente.post().uri(RECEBEDORES).headers(conta::aplicarAutenticacao)
                     .accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON).body(payload)

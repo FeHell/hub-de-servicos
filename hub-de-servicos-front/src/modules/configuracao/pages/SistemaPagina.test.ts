@@ -13,6 +13,11 @@ const alterarDevMode = vi.fn()
 const listarServicos = vi.fn()
 const consultarServico = vi.fn()
 const atualizarServico = vi.fn()
+const consultarContaRecebimento = vi.fn()
+const consultarMunicipios = vi.fn().mockResolvedValue([])
+const salvarContaRecebimento = vi.fn()
+const consultarAndamentoContaRecebimento = vi.fn()
+const excluirContaRecebimento = vi.fn()
 const stone = (chave?: string) => ({
   servico: 'STONE',
   configuracoes: [
@@ -32,12 +37,31 @@ beforeEach(() => {
   alterarDevMode.mockResolvedValue({ devMode: false })
   listarServicos.mockResolvedValue([stone()])
   consultarServico.mockResolvedValue(stone())
+  consultarContaRecebimento.mockImplementation(async (ambiente: 'DEV' | 'PROD') => ({
+    ambiente,
+    situacao: 'NAO_CADASTRADO',
+    statusProvedor: null,
+    erro: null,
+    camposRecusados: [],
+    idRecebedor: null,
+    atualizadoEm: null,
+    aprovada: false,
+    dados: null,
+  }))
+  salvarContaRecebimento.mockReset()
+  consultarAndamentoContaRecebimento.mockReset()
+  excluirContaRecebimento.mockReset()
   vi.mocked(useConfiguracaoApi).mockReturnValue({
     consultarDevMode,
     alterarDevMode,
     listarServicos,
     consultarServico,
     atualizarServico,
+    consultarContaRecebimento,
+    consultarMunicipios,
+    salvarContaRecebimento,
+    consultarAndamentoContaRecebimento,
+    excluirContaRecebimento,
   })
 })
 
@@ -133,7 +157,36 @@ it('edita um único DEV_MODE global e separa as sete configurações Stone por a
   expect(card.findAll('h4').map((titulo) => titulo.text())).toEqual([
     'Desenvolvimento (DEV)',
     'Produção (PROD)',
+    'Conta de recebimentos da plataforma',
   ])
+  pagina.unmount()
+})
+
+it('mostra o tipo de telefone antes do número nas três modalidades do formulário Stone', async () => {
+  const pagina = mount(SistemaPagina)
+  await flushPromises()
+  const card = pagina.get('[aria-labelledby=servico-stone]')
+  const cadastrar = card.findAll('button').find((botao) => botao.text().includes('Cadastrar conta'))
+  expect(cadastrar).toBeDefined()
+  await cadastrar!.trigger('click')
+  await flushPromises()
+
+  function esperarSelectAntesDoTelefone(idSelect: string, idTelefone: string) {
+    const seletor = pagina.get(`#${idSelect}`).element
+    const telefone = pagina.get(`#${idTelefone}`).element
+    expect(
+      seletor.compareDocumentPosition(telefone) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  }
+
+  esperarSelectAntesDoTelefone('plataforma-pf-tipo-telefone', 'plataforma-pf-telefone')
+  await pagina.get('#plataforma-modalidade').setValue('CORPORATION')
+  await flushPromises()
+  esperarSelectAntesDoTelefone('plataforma-empresa-tipo-telefone', 'plataforma-empresa-telefone')
+  esperarSelectAntesDoTelefone(
+    'plataforma-representante-tipo-telefone',
+    'plataforma-representante-telefone',
+  )
   pagina.unmount()
 })
 
@@ -323,7 +376,7 @@ describe('credenciais dos serviços', () => {
     await formulario.get('#servico-stone-dev-secretkey').setValue('teste-ficticia')
     await formulario.trigger('submit')
     await flushPromises()
-    expect(formulario.text()).toContain('Configure a chave mestra no backend')
+    expect(formulario.text()).toContain('Verifique a chave mestra configurada no backend')
     expect(formulario.text()).not.toContain('não exibir conteúdo sensível')
     pagina.unmount()
   })

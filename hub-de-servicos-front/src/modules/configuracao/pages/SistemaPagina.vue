@@ -18,11 +18,11 @@ const campos: Record<string, string> = {
   'stone.dev.accountId': 'ID da conta',
   'stone.dev.publicKey': 'Chave pública',
   'stone.dev.secretKey': 'Chave secreta de testes',
-  'stone.dev.recipientMaster': 'ID do recebedor principal',
+  'stone.dev.recipientMaster': 'Recebedor principal (gerenciado pela conta abaixo)',
   'stone.prod.accountId': 'ID da conta',
   'stone.prod.publicKey': 'Chave pública',
   'stone.prod.secretKey': 'Chave secreta',
-  'stone.prod.recipientMaster': 'ID do recebedor principal',
+  'stone.prod.recipientMaster': 'Recebedor principal (gerenciado pela conta abaixo)',
   'firebase.android.dev.projectId': 'ID do projeto Firebase',
   'firebase.android.dev.enabled': 'Envio de notificações',
   'firebase.android.dev.serviceAccountJson': 'Chave JSON da conta de serviço',
@@ -75,7 +75,7 @@ onMounted(() => {
   display: grid;
   gap: var(--espaco-4);
   margin-top: var(--espaco-6);
-  max-width: 40rem;
+  /* max-width: 40rem; */
 }
 .erro {
   color: var(--cor-erro);

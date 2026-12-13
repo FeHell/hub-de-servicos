@@ -14,9 +14,32 @@ export interface ServicoExterno {
   configuracoes: ConfiguracaoExterna[]
 }
 
+export type AmbienteContaRecebimento = 'DEV' | 'PROD'
+export type SituacaoContaRecebimento =
+  'NAO_CADASTRADO' | 'EM_ANALISE' | 'FALHA' | 'INDETERMINADO' | 'CRIADO' | 'EXCLUIDO'
+
+export interface ContaRecebimentoPlataforma {
+  ambiente: AmbienteContaRecebimento
+  situacao: SituacaoContaRecebimento
+  statusProvedor: string | null
+  erro: string | null
+  camposRecusados: string[]
+  idRecebedor: string | null
+  atualizadoEm: string | null
+  aprovada: boolean
+  dados: import('@/modules/credenciamento/contratos').DadosCredenciamento | null
+}
+
+export interface MunicipioCredenciamento {
+  codigoIbge: number
+  nome: string
+  uf: string
+}
+
 const base = '/admin/configuracoes'
 const servicos = `${base}/servicos`
 const detalheServico = (servico: string) => `${servicos}/${encodeURIComponent(servico)}`
+const contasRecebimento = `${base}/stone/contas-recebimento`
 
 export function useConfiguracaoApi() {
   const { requisitarAutenticado: requisitar } = useAutenticacao()
@@ -30,6 +53,28 @@ export function useConfiguracaoApi() {
       requisitar<ServicoExterno>(detalheServico(servico), {
         metodo: 'PUT',
         corpo: { valores },
+      }),
+    consultarContaRecebimento: (ambiente: AmbienteContaRecebimento) =>
+      requisitar<ContaRecebimentoPlataforma>(`${contasRecebimento}/${ambiente}`),
+    consultarMunicipios: (nome: string) =>
+      requisitar<MunicipioCredenciamento[]>(
+        `${contasRecebimento}/municipios?nome=${encodeURIComponent(nome)}`,
+      ),
+    salvarContaRecebimento: (
+      ambiente: AmbienteContaRecebimento,
+      dados: import('@/modules/credenciamento/contratos').DadosCredenciamento,
+    ) =>
+      requisitar<ContaRecebimentoPlataforma>(`${contasRecebimento}/${ambiente}`, {
+        metodo: 'PUT',
+        corpo: { dados },
+      }),
+    consultarAndamentoContaRecebimento: (ambiente: AmbienteContaRecebimento) =>
+      requisitar<ContaRecebimentoPlataforma>(`${contasRecebimento}/${ambiente}/consulta`, {
+        metodo: 'POST',
+      }),
+    excluirContaRecebimento: (ambiente: AmbienteContaRecebimento) =>
+      requisitar<ContaRecebimentoPlataforma>(`${contasRecebimento}/${ambiente}`, {
+        metodo: 'DELETE',
       }),
   }
 }
