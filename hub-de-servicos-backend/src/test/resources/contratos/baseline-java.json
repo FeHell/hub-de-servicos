@@ -2471,6 +2471,12 @@
         "uf": "valor-sintetico",
         "observadoEm": 1767225600.0,
         "manual": true
+      },
+      "localizacaoVaga": {
+        "latitude": 12.34,
+        "longitude": 12.34,
+        "rotulo": "valor-sintetico",
+        "atualizadoEm": 1767225600.0
       }
     },
     "preenchidoViolacoes": [],
@@ -2482,7 +2488,8 @@
       "pendencias": null,
       "papeis": null,
       "remuneracao": null,
-      "municipio": null
+      "municipio": null,
+      "localizacaoVaga": null
     },
     "nuloViolacoes": [],
     "schemas": {
@@ -2561,6 +2568,45 @@
           "municipio": {
             "$ref": "#/components/schemas/Municipio",
             "exampleSetFlag": false
+          },
+          "localizacaoVaga": {
+            "$ref": "#/components/schemas/LocalizacaoVaga",
+            "exampleSetFlag": false
+          }
+        },
+        "exampleSetFlag": false
+      },
+      "LocalizacaoVaga": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "exampleSetFlag": false,
+            "types": [
+              "number"
+            ]
+          },
+          "longitude": {
+            "type": "number",
+            "exampleSetFlag": false,
+            "types": [
+              "number"
+            ]
+          },
+          "rotulo": {
+            "type": "string",
+            "exampleSetFlag": false,
+            "types": [
+              "string"
+            ]
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "exampleSetFlag": false,
+            "types": [
+              "string"
+            ]
           }
         },
         "exampleSetFlag": false

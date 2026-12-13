@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.AtualizarServicoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ModoDesenvolvimentoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ServicoInfoBean;
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ParametrosAnuncioBean;
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
 import br.com.hubdeservicos.service.administracao.AdministracaoConfiguracaoService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -57,6 +58,17 @@ public class AdministracaoConfiguracaoController {
     public ResponseEntity<ServicoInfoBean> atualizarServico(@PathVariable ServicoExterno servico,
             @Valid @RequestBody AtualizarServicoBean dados) {
         return semCache(administracao.atualizarServico(servico, dados.getValores()));
+    }
+
+    @GetMapping("/anuncios")
+    public ResponseEntity<ParametrosAnuncioBean> consultarParametrosAnuncio() {
+        return semCache(administracao.consultarParametrosAnuncio());
+    }
+
+    @PutMapping("/anuncios")
+    public ResponseEntity<ParametrosAnuncioBean> atualizarParametrosAnuncio(
+            @Valid @RequestBody ParametrosAnuncioBean dados) {
+        return semCache(administracao.atualizarParametrosAnuncio(dados));
     }
 
     private static <T> ResponseEntity<T> semCache(T dados) {

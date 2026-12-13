@@ -38,7 +38,7 @@ import org.osmdroid.views.overlay.Marker
 
 // Tela de mapa para marcar onde fica a vaga. Usa osmdroid com os tiles gratuitos
 // do OpenStreetMap e o Nominatim para buscar/reverter endereços, sem chave de API.
-// O ponto escolhido fica apenas na memória do app nesta etapa.
+// O ponto confirmado é enviado ao backend pelo model e reabre na próxima sessão.
 internal class LocalizacaoVagaView(
     context: Context,
     estado: Estado,

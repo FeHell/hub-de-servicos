@@ -223,14 +223,17 @@ As rotas abaixo exigem sessão do aplicativo. O usuário é identificado pela se
 
 | Rota | Comportamento |
 | --- | --- |
-| `GET /api/v1/app/perfil` | Inclui papéis selecionados, remuneração pretendida e último município identificado. |
+| `GET /api/v1/app/perfil` | Inclui papéis selecionados, remuneração pretendida, último município identificado e a localização da vaga salva, quando houver. |
 | `PUT /api/v1/app/perfil` | Aceita `remuneracao` com `valorHora` e `valorDiaria`, decimais em reais enviados como texto no formato `"25.00"`. A omissão do objeto preserva os valores e campos vazios no objeto removem os respectivos valores. A edição exige o papel Trabalhador selecionado. |
 | `PUT /api/v1/app/perfil/papeis/{papel}` | `papel` aceita `EMPRESA` ou `TRABALHADOR`. Envie `{"selecionado":true}` ou `{"selecionado":false}`. Os papéis são independentes e correspondem às concessões diretas Empresa e Trabalhador da Área Administrativa. |
 | `PUT /api/v1/app/perfil/localizacao` | Recebe `cidade` e `estado` (UF ou nome), identifica o município no catálogo e registra o código IBGE e o instante da observação. Retorna HTTP 422 se o município for desconhecido. Use `confirmada: true` somente após confirmação explícita para substituir uma escolha manual. |
 | `GET /api/v1/app/perfil/municipios?nome=...` | Pesquisa por nome no catálogo do IBGE, sem distinguir acentos, com até 25 resultados. |
 | `PUT /api/v1/app/perfil/localizacao/manual` | Recebe `codigoIbge` e persiste a escolha no mesmo campo de município, com a origem manual. |
+| `PUT /api/v1/app/perfil/localizacao-vaga` | Recebe `latitude` (entre -90 e 90), `longitude` (entre -180 e 180) e `rotulo` (até 200 caracteres). Persiste o ponto escolhido no mapa e o instante da atualização na própria conta e devolve o cadastro com `localizacaoVaga`. Exige o papel Empresa selecionado; sem ele retorna 409. |
 
-O catálogo versionado `municipios-ibge.csv` foi extraído da [API de Localidades do IBGE](https://servicodados.ibge.gov.br/api/v1/localidades/municipios) em 14/11/2026. Use um novo changeset para futuras atualizações do catálogo. A API recebe os nomes já resolvidos no Android e não armazena coordenadas.
+A `localizacaoVaga` do cadastro traz `latitude`, `longitude`, `rotulo` e `atualizadoEm`. O aplicativo usa esses valores para reabrir o mapa e exibir o resumo na Home depois de entrar novamente. O `rotulo` é normalizado (espaços repetidos são reduzidos e as pontas são removidas) e não pode ficar em branco. O changeset `1-usuario-localizacao-vaga` mantém as quatro colunas nulas até a primeira gravação e impede estados parciais por restrição `CHECK`.
+
+O catálogo versionado `municipios-ibge.csv` foi extraído da [API de Localidades do IBGE](https://servicodados.ibge.gov.br/api/v1/localidades/municipios) em 14/11/2026. Use um novo changeset para futuras atualizações do catálogo. A API recebe os nomes já resolvidos no Android e não armazena coordenadas do município; a localização da vaga é um campo separado no usuário.
 
 O changeset de unificação preserva as concessões administrativas e agrega as seleções positivas antigas do aplicativo. Depois da migration, reinicie o backend para que a execução passe a consultar apenas `usuario_permissao_plataforma`.
 

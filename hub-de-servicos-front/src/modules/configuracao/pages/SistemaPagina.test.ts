@@ -10,6 +10,8 @@ vi.mock('../services/configuracaoApi', () => ({
 
 const consultarDevMode = vi.fn()
 const alterarDevMode = vi.fn()
+const consultarParametrosAnuncio = vi.fn()
+const atualizarParametrosAnuncio = vi.fn()
 const listarServicos = vi.fn()
 const consultarServico = vi.fn()
 const atualizarServico = vi.fn()
@@ -35,6 +37,13 @@ beforeEach(() => {
   vi.resetAllMocks()
   consultarDevMode.mockResolvedValue({ devMode: true })
   alterarDevMode.mockResolvedValue({ devMode: false })
+  consultarParametrosAnuncio.mockResolvedValue({
+    precoPushPorData: 10,
+    precoBannerPorPeriodo: 5,
+    horasPorPeriodoBanner: 10,
+    maximoPeriodosBanner: 12,
+  })
+  atualizarParametrosAnuncio.mockImplementation(async (dados) => dados)
   listarServicos.mockResolvedValue([stone()])
   consultarServico.mockResolvedValue(stone())
   consultarContaRecebimento.mockImplementation(async (ambiente: 'DEV' | 'PROD') => ({
@@ -54,6 +63,8 @@ beforeEach(() => {
   vi.mocked(useConfiguracaoApi).mockReturnValue({
     consultarDevMode,
     alterarDevMode,
+    consultarParametrosAnuncio,
+    atualizarParametrosAnuncio,
     listarServicos,
     consultarServico,
     atualizarServico,

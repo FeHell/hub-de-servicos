@@ -11,6 +11,7 @@ import br.com.hubdeservicos.dto.app.ContratosPerfilApp.SelecionarPapelBean;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.OpcaoMunicipioBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.SelecionarMunicipioBean;
+import br.com.hubdeservicos.dto.app.ContratosPerfilApp.SalvarLocalizacaoVagaBean;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -37,6 +38,8 @@ public class PerfilAppController {
 
     public static final String LOCALIZACAO_MANUAL = LOCALIZACAO + "/manual";
     public static final String MUNICIPIOS = "/municipios";
+
+    public static final String LOCALIZACAO_VAGA = "/localizacao-vaga";
 
     private final AutenticacaoService autenticacao;
     private final PerfilAppService perfil;
@@ -80,6 +83,13 @@ public class PerfilAppController {
     public ResponseEntity<CadastroBean> selecionarMunicipio(@AuthenticationPrincipal IdentidadeJwtVO identidade,
             @Valid @RequestBody SelecionarMunicipioBean dados) {
         return resposta(perfil.selecionarMunicipio(usuario(identidade), dados.getCodigoIbge()));
+    }
+
+    @PutMapping(LOCALIZACAO_VAGA)
+    public ResponseEntity<CadastroBean> salvarLocalizacaoVaga(
+            @AuthenticationPrincipal IdentidadeJwtVO identidade,
+            @Valid @RequestBody SalvarLocalizacaoVagaBean dados) {
+        return resposta(perfil.salvarLocalizacaoVaga(usuario(identidade), dados));
     }
 
     private UUID usuario(IdentidadeJwtVO identidade) {

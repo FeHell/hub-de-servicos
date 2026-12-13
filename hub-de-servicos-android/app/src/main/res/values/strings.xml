@@ -72,7 +72,9 @@
     <string name="divulgacao_push_titulo">Push notification</string>
     <string name="divulgacao_push_descricao">R$ %1$s por envio</string>
     <string name="divulgacao_banner_titulo">Banner no aplicativo</string>
-    <string name="divulgacao_banner_descricao">R$ %1$s a cada 10 horas</string>
+    <string name="divulgacao_banner_descricao">R$ %1$s a cada %2$d horas</string>
+    <string name="anuncio_configuracao_carregando">Carregando os valores atuais de push e banner…</string>
+    <string name="anuncio_configuracao_indisponivel">Os valores de divulgação não foram carregados. Por segurança, os preços e o total não serão exibidos até o app conseguir consultar a configuração atualizada.</string>
     <string name="divulgacao_banner_duracao">%1$d horas</string>
     <string name="divulgacao_banner_periodo_rotulo">Duração do banner</string>
     <string name="push_datas_titulo">Quando enviar</string>

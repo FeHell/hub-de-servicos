@@ -2,12 +2,18 @@ package br.com.hubdeservicos.dto.configuracao;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.math.BigDecimal;
 import java.util.Objects;
+import java.math.BigDecimal;
 
 import br.com.hubdeservicos.common.StatusCadastro;
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -17,6 +23,72 @@ import java.util.Map;
 public final class ContratosConfiguracao {
 
     private ContratosConfiguracao() {
+    }
+
+    @Schema(name = "ParametrosAnuncio")
+    public static final class ParametrosAnuncioBean {
+        @NotNull
+        @DecimalMin("0.00")
+        @Digits(integer = 8, fraction = 2)
+        private BigDecimal precoPushPorData;
+
+        @NotNull
+        @DecimalMin("0.00")
+        @Digits(integer = 8, fraction = 2)
+        private BigDecimal precoBannerPorPeriodo;
+
+        @NotNull
+        @Min(1)
+        @Max(168)
+        private Integer horasPorPeriodoBanner;
+
+        @NotNull
+        @Min(1)
+        @Max(48)
+        private Integer maximoPeriodosBanner;
+
+        public ParametrosAnuncioBean() {
+        }
+
+        public ParametrosAnuncioBean(BigDecimal precoPushPorData, BigDecimal precoBannerPorPeriodo,
+                Integer horasPorPeriodoBanner, Integer maximoPeriodosBanner) {
+            this.precoPushPorData = precoPushPorData;
+            this.precoBannerPorPeriodo = precoBannerPorPeriodo;
+            this.horasPorPeriodoBanner = horasPorPeriodoBanner;
+            this.maximoPeriodosBanner = maximoPeriodosBanner;
+        }
+
+        public BigDecimal getPrecoPushPorData() {
+            return precoPushPorData;
+        }
+
+        public void setPrecoPushPorData(BigDecimal valor) {
+            this.precoPushPorData = valor;
+        }
+
+        public BigDecimal getPrecoBannerPorPeriodo() {
+            return precoBannerPorPeriodo;
+        }
+
+        public void setPrecoBannerPorPeriodo(BigDecimal valor) {
+            this.precoBannerPorPeriodo = valor;
+        }
+
+        public Integer getHorasPorPeriodoBanner() {
+            return horasPorPeriodoBanner;
+        }
+
+        public void setHorasPorPeriodoBanner(Integer valor) {
+            this.horasPorPeriodoBanner = valor;
+        }
+
+        public Integer getMaximoPeriodosBanner() {
+            return maximoPeriodosBanner;
+        }
+
+        public void setMaximoPeriodosBanner(Integer valor) {
+            this.maximoPeriodosBanner = valor;
+        }
     }
 
     @Schema(name = "ModoDesenvolvimento")

@@ -30,6 +30,7 @@
     <include file="configuracao/infobip.xml" relativeToChangelogFile="true"/>
     <include file="usuario/preferencias-cadastro.xml" relativeToChangelogFile="true"/>
     <include file="usuario/perfis-unificados-cidade-manual.xml" relativeToChangelogFile="true"/>
+    <include file="usuario/localizacao-vaga.xml" relativeToChangelogFile="true"/>
 
     <include file="configuracao/servicos-externos.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/stone-ambientes.xml" relativeToChangelogFile="true"/>
@@ -47,4 +48,5 @@
     <include file="marketing/campanhas-push.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/firebase-conta-servico.xml" relativeToChangelogFile="true"/>
     <include file="marketing/notificacao-push-por-usuario.xml" relativeToChangelogFile="true"/>
+    <include file="configuracao/parametros-anuncio.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

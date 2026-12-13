@@ -9,6 +9,8 @@ import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -452,6 +454,151 @@ public final class ContratosPerfilApp {
         }
     }
 
+    @Schema(name = "SalvarLocalizacaoVaga")
+    public static final class SalvarLocalizacaoVagaBean {
+        @NotNull
+        @DecimalMin("-90.0")
+        @DecimalMax("90.0")
+        private BigDecimal latitude;
+
+        @NotNull
+        @DecimalMin("-180.0")
+        @DecimalMax("180.0")
+        private BigDecimal longitude;
+
+        @NotBlank
+        @Size(max = 200)
+        private String rotulo;
+
+        public SalvarLocalizacaoVagaBean() {
+        }
+
+        public BigDecimal getLatitude() {
+            return latitude;
+        }
+
+        public void setLatitude(BigDecimal latitude) {
+            this.latitude = latitude;
+        }
+
+        public BigDecimal getLongitude() {
+            return longitude;
+        }
+
+        public void setLongitude(BigDecimal longitude) {
+            this.longitude = longitude;
+        }
+
+        public String getRotulo() {
+            return rotulo;
+        }
+
+        public void setRotulo(String rotulo) {
+            this.rotulo = rotulo;
+        }
+
+        @Override
+        public boolean equals(Object objeto) {
+            if (this == objeto) {
+                return true;
+            }
+            if (!(objeto instanceof SalvarLocalizacaoVagaBean outro)) {
+                return false;
+            }
+            return Objects.equals(latitude, outro.latitude) && Objects.equals(longitude, outro.longitude)
+                    && Objects.equals(rotulo, outro.rotulo);
+        }
+
+        @Override
+        public int hashCode() {
+            int resultado = 0;
+            resultado = 31 * resultado + Objects.hashCode(latitude);
+            resultado = 31 * resultado + Objects.hashCode(longitude);
+            resultado = 31 * resultado + Objects.hashCode(rotulo);
+            return resultado;
+        }
+
+        @Override
+        public String toString() {
+            return "SalvarLocalizacaoVaga[" + "latitude=" + latitude + ", longitude=" + longitude + ", rotulo="
+                    + rotulo + "]";
+        }
+    }
+
+    @Schema(name = "LocalizacaoVaga")
+    public static final class LocalizacaoVagaBean {
+        private BigDecimal latitude;
+
+        private BigDecimal longitude;
+
+        private String rotulo;
+
+        private Instant atualizadoEm;
+
+        public LocalizacaoVagaBean() {
+        }
+
+        public BigDecimal getLatitude() {
+            return latitude;
+        }
+
+        public void setLatitude(BigDecimal latitude) {
+            this.latitude = latitude;
+        }
+
+        public BigDecimal getLongitude() {
+            return longitude;
+        }
+
+        public void setLongitude(BigDecimal longitude) {
+            this.longitude = longitude;
+        }
+
+        public String getRotulo() {
+            return rotulo;
+        }
+
+        public void setRotulo(String rotulo) {
+            this.rotulo = rotulo;
+        }
+
+        public Instant getAtualizadoEm() {
+            return atualizadoEm;
+        }
+
+        public void setAtualizadoEm(Instant atualizadoEm) {
+            this.atualizadoEm = atualizadoEm;
+        }
+
+        @Override
+        public boolean equals(Object objeto) {
+            if (this == objeto) {
+                return true;
+            }
+            if (!(objeto instanceof LocalizacaoVagaBean outro)) {
+                return false;
+            }
+            return Objects.equals(latitude, outro.latitude) && Objects.equals(longitude, outro.longitude)
+                    && Objects.equals(rotulo, outro.rotulo) && Objects.equals(atualizadoEm, outro.atualizadoEm);
+        }
+
+        @Override
+        public int hashCode() {
+            int resultado = 0;
+            resultado = 31 * resultado + Objects.hashCode(latitude);
+            resultado = 31 * resultado + Objects.hashCode(longitude);
+            resultado = 31 * resultado + Objects.hashCode(rotulo);
+            resultado = 31 * resultado + Objects.hashCode(atualizadoEm);
+            return resultado;
+        }
+
+        @Override
+        public String toString() {
+            return "LocalizacaoVaga[" + "latitude=" + latitude + ", longitude=" + longitude + ", rotulo=" + rotulo
+                    + ", atualizadoEm=" + atualizadoEm + "]";
+        }
+    }
+
     public enum Pendencia { NOME, TELEFONE }
 
     @Schema(name = "Cadastro")
@@ -471,6 +618,8 @@ public final class ContratosPerfilApp {
         private RemuneracaoBean remuneracao;
 
         private MunicipioBean municipio;
+
+        private LocalizacaoVagaBean localizacaoVaga;
 
         public CadastroBean() {
         }
@@ -539,6 +688,14 @@ public final class ContratosPerfilApp {
             this.municipio = municipio;
         }
 
+        public LocalizacaoVagaBean getLocalizacaoVaga() {
+            return localizacaoVaga;
+        }
+
+        public void setLocalizacaoVaga(LocalizacaoVagaBean localizacaoVaga) {
+            this.localizacaoVaga = localizacaoVaga;
+        }
+
         @Override
         public boolean equals(Object objeto) {
             if (this == objeto) {
@@ -550,7 +707,8 @@ public final class ContratosPerfilApp {
             return Objects.equals(id, outro.id) && Objects.equals(email, outro.email)
                     && Objects.equals(nome, outro.nome) && Objects.equals(telefone, outro.telefone)
                     && Objects.equals(pendencias, outro.pendencias) && Objects.equals(papeis, outro.papeis)
-                    && Objects.equals(remuneracao, outro.remuneracao) && Objects.equals(municipio, outro.municipio);
+                    && Objects.equals(remuneracao, outro.remuneracao) && Objects.equals(municipio, outro.municipio)
+                    && Objects.equals(localizacaoVaga, outro.localizacaoVaga);
         }
 
         @Override
@@ -564,6 +722,7 @@ public final class ContratosPerfilApp {
             resultado = 31 * resultado + Objects.hashCode(papeis);
             resultado = 31 * resultado + Objects.hashCode(remuneracao);
             resultado = 31 * resultado + Objects.hashCode(municipio);
+            resultado = 31 * resultado + Objects.hashCode(localizacaoVaga);
             return resultado;
         }
 
@@ -571,7 +730,8 @@ public final class ContratosPerfilApp {
         public String toString() {
             return "Cadastro[" + "id=" + id + ", email=" + email + ", nome=" + nome + ", telefone=" + telefone
                     + ", pendencias=" + pendencias + ", papeis=" + papeis
-                    + ", remuneracao=" + remuneracao + ", municipio=" + municipio + "]";
+                    + ", remuneracao=" + remuneracao + ", municipio=" + municipio
+                    + ", localizacaoVaga=" + localizacaoVaga + "]";
         }
 
         public static CadastroBean de(UsuarioEntity usuario, List<PapelUsuario> papeis) {
@@ -595,6 +755,16 @@ public final class ContratosPerfilApp {
                 municipioPreparado.setManual(usuario.isMunicipioManual());
                 municipio = municipioPreparado;
             }
+            LocalizacaoVagaBean localizacaoVaga;
+            if (usuario.possuiLocalizacaoVaga()) {
+                localizacaoVaga = new LocalizacaoVagaBean();
+                localizacaoVaga.setLatitude(usuario.getLocalizacaoVagaLatitude());
+                localizacaoVaga.setLongitude(usuario.getLocalizacaoVagaLongitude());
+                localizacaoVaga.setRotulo(usuario.getLocalizacaoVagaRotulo());
+                localizacaoVaga.setAtualizadoEm(usuario.getLocalizacaoVagaAtualizadaEm());
+            } else {
+                localizacaoVaga = null;
+            }
             CadastroBean cadastroPreparado = new CadastroBean();
             cadastroPreparado.setId(usuario.getId());
             cadastroPreparado.setEmail(usuario.getEmail());
@@ -607,6 +777,7 @@ public final class ContratosPerfilApp {
             remuneracaoPreparado.setValorDiaria(usuario.getValorDiaria());
             cadastroPreparado.setRemuneracao(remuneracaoPreparado);
             cadastroPreparado.setMunicipio(municipio);
+            cadastroPreparado.setLocalizacaoVaga(localizacaoVaga);
             return cadastroPreparado;
         }
     }

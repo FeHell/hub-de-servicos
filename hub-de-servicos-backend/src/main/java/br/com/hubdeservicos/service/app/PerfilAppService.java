@@ -4,6 +4,7 @@ import br.com.hubdeservicos.dto.app.ContratosPerfilApp.AtualizarCadastroBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.CadastroBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.IdentificarMunicipioBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.OpcaoMunicipioBean;
+import br.com.hubdeservicos.dto.app.ContratosPerfilApp.SalvarLocalizacaoVagaBean;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
 import br.com.hubdeservicos.exception.autenticacao.AutenticacaoNegadaException;
@@ -12,6 +13,7 @@ import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
 import br.com.hubdeservicos.service.administracao.PermissoesPlataformaService;
 import br.com.hubdeservicos.service.usuario.TelefoneUsuarioService;
 import jakarta.persistence.EntityManager;
+import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.util.List;
@@ -101,6 +103,20 @@ public class PerfilAppService {
         });
         var usuario = bloquear(id);
         usuario.atualizarMunicipio(municipio, relogio.instant(), true);
+        return cadastro(usuario);
+    }
+
+    // Guarda a localização da vaga escolhida no mapa pelo usuário Empresa.
+    @Transactional
+    public CadastroBean salvarLocalizacaoVaga(UUID id, SalvarLocalizacaoVagaBean dados) {
+        var usuario = bloquear(id);
+        if (!permissoes.consultarPapeis(id).contains(PapelUsuario.EMPRESA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Selecione Empresa para informar a localização da vaga.");
+        }
+        String rotulo = dados.getRotulo().strip().replaceAll("\\s+", " ");
+        usuario.atualizarLocalizacaoVaga(dados.getLatitude().setScale(6, RoundingMode.HALF_UP),
+                dados.getLongitude().setScale(6, RoundingMode.HALF_UP), rotulo, relogio.instant());
         return cadastro(usuario);
     }
 

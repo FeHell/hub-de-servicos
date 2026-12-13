@@ -230,8 +230,14 @@ class MainActivity : Activity() {
             }
             Tela.ENCONTRAR_TRABALHADOR -> {
                 conteudo.adicionar(marca(true))
-                conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
-                    model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio), 22)
+                if (estado.configuracaoAnuncio == null) {
+                    conteudo.adicionar(ValoresAnuncioIndisponiveisView(this, estado.carregando,
+                        estado.erro, model::fecharEncontrarTrabalhador,
+                        model::recarregarConfiguracaoAnuncio), 22)
+                } else {
+                    conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
+                        model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio), 22)
+                }
             }
             Tela.LOCALIZACAO_VAGA -> {
                 conteudo.adicionar(marca(true))

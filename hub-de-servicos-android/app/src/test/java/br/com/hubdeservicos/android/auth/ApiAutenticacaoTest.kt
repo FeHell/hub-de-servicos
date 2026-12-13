@@ -70,7 +70,15 @@ class ApiAutenticacaoTest {
                     assertEquals("29", card.getString("exp_year"))
                     assertEquals("123", card.getString("cvv"))
                     assertEquals("Conecta Cheff", card.getString("label"))
-                })
+                }),
+                Caso("PUT /api/v1/app/perfil/localizacao-vaga", 200,
+                    """{"pendencias":[],"papeis":["EMPRESA"],"localizacaoVaga":{
+                        "latitude":-23.561414,"longitude":-46.655881,"rotulo":"Avenida Paulista, 1578"}}""",
+                    autenticado = true, validarCorpo = { corpo ->
+                        assertEquals(-23.561414, corpo.getDouble("latitude"), 0.000001)
+                        assertEquals(-46.655881, corpo.getDouble("longitude"), 0.000001)
+                        assertEquals("Avenida Paulista, 1578", corpo.getString("rotulo"))
+                    })
             )
             val requisicoes = executor.submit {
                 for (caso in casos) {
@@ -141,6 +149,9 @@ class ApiAutenticacaoTest {
                 assertEquals(emptyList<CartaoSeguro>(), api.excluirCartao("jwt", "card_12345678"))
                 assertEquals(emptyList<CartaoSeguro>(), api.adicionarCartao("jwt", "4111 1111 1111 1111",
                     "Teste Titular", "323.598.138-11", "11/29", "123", "Conecta Cheff"))
+                val vaga = api.salvarLocalizacaoVaga("jwt",
+                    LocalizacaoVaga(-23.561414, -46.655881, "Avenida Paulista, 1578"))
+                assertEquals(LocalizacaoVaga(-23.561414, -46.655881, "Avenida Paulista, 1578"), vaga.localizacaoVaga)
                 requisicoes.get(5, TimeUnit.SECONDS)
             } finally {
                 servidor.close()
@@ -223,6 +234,10 @@ class ApiAutenticacaoTest {
         assertEquals(409, conflito.status)
         assertEquals("VERSAO_CREDENCIAMENTO_DESATUALIZADA", conflito.codigo)
         sessaoRestaurada.autenticado { api.selecionarPapel(it, PapelUsuario.EMPRESA, true) }
+        val localizacaoVaga = LocalizacaoVaga(-23.561414, -46.655881, "Avenida Paulista, 1578")
+        val comVaga = sessaoRestaurada.autenticado { api.salvarLocalizacaoVaga(it, localizacaoVaga) }
+        assertEquals(localizacaoVaga, comVaga.localizacaoVaga)
+        assertEquals(localizacaoVaga, sessaoRestaurada.autenticado(::perfil).localizacaoVaga)
 
         val endereco = JSONObject("""{"cep":"00000000","logradouro":"Teste","numero":"0","bairro":"Teste","cidade":"Teste","uf":"MG"}""")
         val cpf = StringBuilder("900000001")

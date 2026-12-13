@@ -1,6 +1,7 @@
 package br.com.hubdeservicos.android.ui
 
 import br.com.hubdeservicos.android.R
+import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -18,8 +19,8 @@ data class RascunhoAnuncio(
     val pagamento: FormaPagamentoAnuncio? = null,
     val cartaoId: String? = null
 ) {
-    internal fun total(): BigDecimal =
-        PrecificacaoAnuncio.total(push, datasPush.size, banner, periodosBanner)
+    internal fun total(configuracao: ConfiguracaoAnuncio): BigDecimal =
+        PrecificacaoAnuncio.total(configuracao, push, datasPush.size, banner, periodosBanner)
 
     internal fun podeContinuar(): Boolean =
         (push || banner) &&
@@ -40,25 +41,20 @@ internal val VAGAS_SUGERIDAS_ANUNCIO = listOf(
     R.string.vaga_confeiteira
 )
 
-// O valor depende somente da divulgação escolhida: cada data de push custa R$ 10,00
-// e o banner custa R$ 5,00 a cada 10 horas. Os tipos de vaga não entram no cálculo.
 internal object PrecificacaoAnuncio {
-    val PUSH: BigDecimal = BigDecimal("10.00")
-    val BANNER_POR_PERIODO: BigDecimal = BigDecimal("5.00")
-    const val HORAS_POR_PERIODO_BANNER = 10
-    const val MAXIMO_PERIODOS_BANNER = 12
-
-    fun pushTotal(pushSelecionado: Boolean, quantidadeDatas: Int): BigDecimal {
+    fun pushTotal(configuracao: ConfiguracaoAnuncio, pushSelecionado: Boolean, quantidadeDatas: Int): BigDecimal {
         require(quantidadeDatas >= 0)
         if (!pushSelecionado || quantidadeDatas == 0) return BigDecimal.ZERO
-        return PUSH.multiply(BigDecimal(quantidadeDatas))
+        return configuracao.precoPushPorData.multiply(BigDecimal(quantidadeDatas))
     }
 
-    fun bannerTotal(bannerSelecionado: Boolean, periodos: Int): BigDecimal {
-        require(periodos in 1..MAXIMO_PERIODOS_BANNER)
-        return if (bannerSelecionado) BANNER_POR_PERIODO.multiply(BigDecimal(periodos)) else BigDecimal.ZERO
+    fun bannerTotal(configuracao: ConfiguracaoAnuncio, bannerSelecionado: Boolean, periodos: Int): BigDecimal {
+        require(periodos in 1..configuracao.maximoPeriodosBanner)
+        return if (bannerSelecionado) configuracao.precoBannerPorPeriodo.multiply(BigDecimal(periodos)) else BigDecimal.ZERO
     }
 
-    fun total(pushSelecionado: Boolean, quantidadeDatas: Int, bannerSelecionado: Boolean, periodos: Int) =
-        pushTotal(pushSelecionado, quantidadeDatas).add(bannerTotal(bannerSelecionado, periodos))
+    fun total(configuracao: ConfiguracaoAnuncio, pushSelecionado: Boolean, quantidadeDatas: Int,
+              bannerSelecionado: Boolean, periodos: Int) =
+        pushTotal(configuracao, pushSelecionado, quantidadeDatas)
+            .add(bannerTotal(configuracao, bannerSelecionado, periodos))
 }

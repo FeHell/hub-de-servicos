@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="1-parametros-anuncio-push-banner" author="sistema">
+        <sql>
+            INSERT INTO configuracao_sistema (id, servico, chave, valor, descricao, tipo, status, sensivel) VALUES
+                ('57de04cf-5eea-45cb-8772-8ad24c580b51', 'ANUNCIO', 'anuncio.push.precoPorData', '10.00', 'Preço cobrado por data de envio de push no anúncio.', 'MOEDA', 'ATIVO', false),
+                ('2c8b171b-4046-4f8b-8e3d-128a83a75314', 'ANUNCIO', 'anuncio.banner.precoPorPeriodo', '5.00', 'Preço cobrado por período de exibição do banner.', 'MOEDA', 'ATIVO', false),
+                ('55e9dd0e-6f53-4edc-b50a-968d8fd6fd49', 'ANUNCIO', 'anuncio.banner.horasPorPeriodo', '10', 'Quantidade de horas em cada período de exibição do banner.', 'INTEIRO', 'ATIVO', false),
+                ('15191e33-a973-46ec-8ad9-c53494f79323', 'ANUNCIO', 'anuncio.banner.maximoPeriodos', '12', 'Quantidade máxima de períodos de banner selecionáveis no aplicativo.', 'INTEIRO', 'ATIVO', false);
+        </sql>
+        <rollback>
+            DELETE FROM configuracao_sistema WHERE servico = 'ANUNCIO'
+                AND chave IN ('anuncio.push.precoPorData', 'anuncio.banner.precoPorPeriodo',
+                    'anuncio.banner.horasPorPeriodo', 'anuncio.banner.maximoPeriodos');
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

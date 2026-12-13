@@ -2,6 +2,7 @@ package br.com.hubdeservicos.android.auth
 
 import br.com.hubdeservicos.android.rede.comConexaoHttp
 import java.io.IOException
+import java.math.BigDecimal
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import org.json.JSONArray
@@ -40,9 +41,26 @@ interface PerfilApi {
     fun registrarMunicipio(acesso: String, cidade: String, estado: String, confirmada: Boolean = false): CadastroUsuario
     fun pesquisarMunicipios(acesso: String, nome: String): List<Municipio>
     fun selecionarMunicipio(acesso: String, codigoIbge: Int): CadastroUsuario
+    fun salvarLocalizacaoVaga(acesso: String, localizacao: LocalizacaoVaga): CadastroUsuario
 }
 
-class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi, NotificacoesApi {
+data class ConfiguracaoAnuncio(
+    val precoPushPorData: BigDecimal,
+    val precoBannerPorPeriodo: BigDecimal,
+    val horasPorPeriodoBanner: Int,
+    val maximoPeriodosBanner: Int
+) {
+    init {
+        require(precoPushPorData >= BigDecimal.ZERO && precoBannerPorPeriodo >= BigDecimal.ZERO)
+        require(horasPorPeriodoBanner in 1..168 && maximoPeriodosBanner in 1..48)
+    }
+}
+
+interface AnuncioApi {
+    fun consultarConfiguracaoAnuncio(acesso: String): ConfiguracaoAnuncio
+}
+
+class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi, NotificacoesApi, AnuncioApi {
     private val base = origem.trimEnd('/').takeIf { it.isNotBlank() }?.plus("/api/v1/app")
 
     override fun cadastrar(email: String, senha: String): Usuario =
@@ -87,6 +105,16 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
         return resultado
     }
 
+    override fun consultarConfiguracaoAnuncio(acesso: String): ConfiguracaoAnuncio {
+        val resposta = requisicao("GET", "/anuncios/configuracao", acesso = acesso, perfil = true)
+        return ConfiguracaoAnuncio(
+            BigDecimal(resposta.get("precoPushPorData").toString()),
+            BigDecimal(resposta.get("precoBannerPorPeriodo").toString()),
+            resposta.getInt("horasPorPeriodoBanner"),
+            resposta.getInt("maximoPeriodosBanner")
+        )
+    }
+
     override fun consultarCadastro(acesso: String) =
         CadastroUsuario.de(requisicao("GET", "/perfil", acesso = acesso, perfil = true))
 
@@ -109,6 +137,10 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
 
     override fun selecionarMunicipio(acesso: String, codigoIbge: Int) =
         atualizarPerfil("/localizacao/manual", JSONObject().put("codigoIbge", codigoIbge), acesso)
+
+    override fun salvarLocalizacaoVaga(acesso: String, localizacao: LocalizacaoVaga) =
+        atualizarPerfil("/localizacao-vaga", JSONObject().put("latitude", localizacao.latitude)
+            .put("longitude", localizacao.longitude).put("rotulo", localizacao.rotulo), acesso)
 
     private fun atualizarPerfil(sufixo: String, dados: JSONObject, acesso: String) =
         CadastroUsuario.de(requisicao("PUT", "/perfil$sufixo", dados, acesso, perfil = true))

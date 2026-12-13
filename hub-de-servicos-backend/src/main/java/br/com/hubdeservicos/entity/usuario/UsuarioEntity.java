@@ -67,6 +67,18 @@ public class UsuarioEntity {
     @Column(name = "municipio_manual", nullable = false)
     private boolean municipioManual;
 
+    @Column(name = "localizacao_vaga_latitude", precision = 9, scale = 6)
+    private BigDecimal localizacaoVagaLatitude;
+
+    @Column(name = "localizacao_vaga_longitude", precision = 9, scale = 6)
+    private BigDecimal localizacaoVagaLongitude;
+
+    @Column(name = "localizacao_vaga_rotulo", length = 200)
+    private String localizacaoVagaRotulo;
+
+    @Column(name = "localizacao_vaga_atualizada_em")
+    private Instant localizacaoVagaAtualizadaEm;
+
     protected UsuarioEntity() {
     }
 
@@ -127,6 +139,34 @@ public class UsuarioEntity {
 
     public boolean isMunicipioManual() {
         return municipioManual;
+    }
+
+    public BigDecimal getLocalizacaoVagaLatitude() {
+        return localizacaoVagaLatitude;
+    }
+
+    public BigDecimal getLocalizacaoVagaLongitude() {
+        return localizacaoVagaLongitude;
+    }
+
+    public String getLocalizacaoVagaRotulo() {
+        return localizacaoVagaRotulo;
+    }
+
+    public Instant getLocalizacaoVagaAtualizadaEm() {
+        return localizacaoVagaAtualizadaEm;
+    }
+
+    public boolean possuiLocalizacaoVaga() {
+        return localizacaoVagaRotulo != null;
+    }
+
+    public void atualizarLocalizacaoVaga(BigDecimal latitude, BigDecimal longitude, String rotulo,
+            Instant atualizadaEm) {
+        this.localizacaoVagaLatitude = Objects.requireNonNull(latitude);
+        this.localizacaoVagaLongitude = Objects.requireNonNull(longitude);
+        this.localizacaoVagaRotulo = Objects.requireNonNull(rotulo);
+        this.localizacaoVagaAtualizadaEm = Objects.requireNonNull(atualizadaEm);
     }
 
     public void atualizarRemuneracao(BigDecimal hora, BigDecimal diaria) {

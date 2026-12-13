@@ -17,7 +17,7 @@ class HubApplication : Application() {
     val autenticacao by lazy {
         val origem = BuildConfig.API_ORIGEM.trimEnd('/')
         val api = ApiAutenticacao(origem)
-        AutenticacaoModel(SessaoApp(api, SessaoKeystore(this, origem)), api, api, api) { receberToken ->
+        AutenticacaoModel(SessaoApp(api, SessaoKeystore(this, origem)), api, api, api, api) { receberToken ->
             FirebaseMessaging.getInstance().token.addOnSuccessListener(receberToken)
         }
     }

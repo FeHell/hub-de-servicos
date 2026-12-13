@@ -3,7 +3,9 @@ package br.com.hubdeservicos.android.ui
 import android.os.Handler
 import android.os.Looper
 import br.com.hubdeservicos.android.R
+import br.com.hubdeservicos.android.auth.AnuncioApi
 import br.com.hubdeservicos.android.auth.CadastroUsuario
+import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
 import br.com.hubdeservicos.android.auth.CredenciamentoApi
 import br.com.hubdeservicos.android.auth.CartaoSeguro
 import br.com.hubdeservicos.android.auth.ConfiguracaoTokenizacao
@@ -57,9 +59,10 @@ data class Estado(
     val configuracaoCartoes: ConfiguracaoTokenizacao? = null,
     // Rascunho local do anúncio de vaga (somente front-end, sem persistência no backend).
     val anuncio: RascunhoAnuncio = RascunhoAnuncio(),
+    val configuracaoAnuncio: ConfiguracaoAnuncio? = null,
     // Tela de origem quando o cadastro de cartão é aberto a partir do anúncio.
     val retornoCartao: Tela? = null,
-    // Ponto escolhido no mapa para a vaga (somente front-end, sem persistência no backend).
+    // Ponto escolhido no mapa para a vaga e salvo no perfil do usuário Empresa.
     val localizacaoVaga: LocalizacaoVaga? = null
 ) {
     internal fun reiniciarCredenciamento(): Estado = copy(
@@ -83,6 +86,7 @@ data class Estado(
 
 class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: PerfilApi,
                         private val apiCredenciamento: CredenciamentoApi, private val apiNotificacoes: NotificacoesApi,
+                        private val apiAnuncio: AnuncioApi,
                         private val buscarTokenPush: (((String) -> Unit) -> Unit) = {}) {
     private val fila = Executors.newSingleThreadExecutor()
     private val filaCep = Executors.newSingleThreadExecutor()
@@ -265,10 +269,22 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         if (estado.carregando || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR)) return
         atualizar(estado.copy(tela = Tela.ENCONTRAR_TRABALHADOR, anuncio = RascunhoAnuncio(),
             cartoes = emptyList(), cartoesCarregados = false, retornoCartao = null,
-            carregando = false, mensagem = null, erro = null, erroPerfil = null))
+            configuracaoAnuncio = null, carregando = false, mensagem = null, erro = null, erroPerfil = null))
         executar(cadastral = true) {
+            val parametros = sessao.autenticado { apiAnuncio.consultarConfiguracaoAnuncio(it) }
             val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
-            estado.copy(cartoes = cartoes, cartoesCarregados = true, carregando = false)
+            estado.copy(configuracaoAnuncio = parametros, cartoes = cartoes,
+                cartoesCarregados = true, carregando = false)
+        }
+    }
+
+    fun recarregarConfiguracaoAnuncio() {
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando) return
+        executar(cadastral = true) {
+            val parametros = sessao.autenticado { apiAnuncio.consultarConfiguracaoAnuncio(it) }
+            val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
+            estado.copy(configuracaoAnuncio = parametros, cartoes = cartoes,
+                cartoesCarregados = true, carregando = false)
         }
     }
 
@@ -290,10 +306,15 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         }
     }
 
-    // Guarda o ponto escolhido apenas na memória; a persistência virá em outra etapa.
+    // Mostra a Home imediatamente e persiste no perfil; em caso de falha a Home exibe o erro.
     fun salvarLocalizacaoVaga(localizacao: LocalizacaoVaga) {
         if (estado.tela != Tela.LOCALIZACAO_VAGA) return
-        atualizar(estado.copy(tela = Tela.HOME, localizacaoVaga = localizacao))
+        atualizar(estado.copy(tela = Tela.HOME, localizacaoVaga = localizacao, carregando = false,
+            mensagem = null, erro = null, erroPerfil = null))
+        executar(cadastral = true) {
+            val perfil = sessao.autenticado { apiPerfil.salvarLocalizacaoVaga(it, localizacao) }
+            estado.copy(perfil = perfil, localizacaoVaga = perfil.localizacaoVaga)
+        }
     }
 
     // Atualiza o rascunho local sem notificar a tela: a própria view já reflete a escolha.
@@ -498,7 +519,8 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     private fun estadoComPerfil(tela: Tela, perfil: CadastroUsuario) =
         Estado(tela, usuario = estado.usuario, perfil = perfil, nome = perfil.nome.orEmpty(),
             telefone = perfil.telefone.orEmpty(),
-            remuneracao = perfil.remuneracao.takeIf { PapelUsuario.TRABALHADOR in perfil.papeis })
+            remuneracao = perfil.remuneracao.takeIf { PapelUsuario.TRABALHADOR in perfil.papeis },
+            localizacaoVaga = perfil.localizacaoVaga)
 
     fun sair() = executar {
         tokenPushAtual?.let { token -> runCatching { sessao.desativarTokenPush(token) } }
@@ -510,7 +532,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     private fun home(usuario: Usuario): Estado = try {
         runCatching { buscarTokenPush(::tokenPushAtualizado) }
         val perfil = consultarPerfil()
-        Estado(Tela.HOME, usuario = usuario, perfil = perfil)
+        Estado(Tela.HOME, usuario = usuario, perfil = perfil, localizacaoVaga = perfil.localizacaoVaga)
     } catch (falha: FalhaApi) {
         if (falha.status == 401) Estado(Tela.LOGIN)
         else Estado(Tela.HOME, usuario = usuario)

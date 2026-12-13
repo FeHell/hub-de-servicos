@@ -1,12 +1,8 @@
 package br.com.hubdeservicos.android.ui
 
-// Local escolhido no mapa para a vaga. Por enquanto fica apenas na memória do app:
-// nenhum dado é enviado ao backend nesta etapa.
-data class LocalizacaoVaga(
-    val latitude: Double,
-    val longitude: Double,
-    val rotulo: String
-)
+// Local escolhido no mapa para a vaga. O modelo do perfil fica em auth porque é
+// enviado e recebido pela API; aqui mantemos apenas o alias e helpers de exibição.
+typealias LocalizacaoVaga = br.com.hubdeservicos.android.auth.LocalizacaoVaga
 
 // Os endereços do Nominatim podem vir bem longos (rua, bairro, cidade, estado, país).
 // Mantemos um resumo legível para exibir na Home e no rascunho.

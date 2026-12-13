@@ -14,6 +14,13 @@ export interface ServicoExterno {
   configuracoes: ConfiguracaoExterna[]
 }
 
+export interface ParametrosAnuncio {
+  precoPushPorData: number
+  precoBannerPorPeriodo: number
+  horasPorPeriodoBanner: number
+  maximoPeriodosBanner: number
+}
+
 export type AmbienteContaRecebimento = 'DEV' | 'PROD'
 export type SituacaoContaRecebimento =
   'NAO_CADASTRADO' | 'EM_ANALISE' | 'FALHA' | 'INDETERMINADO' | 'CRIADO' | 'EXCLUIDO'
@@ -39,6 +46,7 @@ export interface MunicipioCredenciamento {
 const base = '/admin/configuracoes'
 const servicos = `${base}/servicos`
 const detalheServico = (servico: string) => `${servicos}/${encodeURIComponent(servico)}`
+const parametrosAnuncio = `${base}/anuncios`
 const contasRecebimento = `${base}/stone/contas-recebimento`
 
 export function useConfiguracaoApi() {
@@ -47,6 +55,9 @@ export function useConfiguracaoApi() {
     consultarDevMode: () => requisitar<{ devMode: boolean }>(`${base}/dev-mode`),
     alterarDevMode: (devMode: boolean) =>
       requisitar<{ devMode: boolean }>(`${base}/dev-mode`, { metodo: 'PUT', corpo: { devMode } }),
+    consultarParametrosAnuncio: () => requisitar<ParametrosAnuncio>(parametrosAnuncio),
+    atualizarParametrosAnuncio: (dados: ParametrosAnuncio) =>
+      requisitar<ParametrosAnuncio>(parametrosAnuncio, { metodo: 'PUT', corpo: dados }),
     listarServicos: () => requisitar<ServicoExterno[]>(servicos),
     consultarServico: (servico: string) => requisitar<ServicoExterno>(detalheServico(servico)),
     atualizarServico: (servico: string, valores: Record<string, string>) =>

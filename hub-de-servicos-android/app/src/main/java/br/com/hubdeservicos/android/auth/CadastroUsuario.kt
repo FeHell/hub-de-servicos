@@ -9,7 +9,8 @@ data class CadastroUsuario(
     val pendencias: List<String>,
     val papeis: Set<PapelUsuario>,
     val remuneracao: Remuneracao,
-    val municipio: Municipio?
+    val municipio: Municipio?,
+    val localizacaoVaga: LocalizacaoVaga? = null
 ) {
     companion object {
         internal fun de(json: JSONObject): CadastroUsuario {
@@ -26,9 +27,21 @@ data class CadastroUsuario(
                 },
                 json.optJSONObject("municipio")?.let {
                     Municipio.de(it)
+                },
+                json.optJSONObject("localizacaoVaga")?.let {
+                    LocalizacaoVaga.de(it)
                 }
             )
         }
+    }
+}
+
+// Ponto escolhido no mapa da vaga e persistido no perfil do usuário Empresa.
+data class LocalizacaoVaga(val latitude: Double, val longitude: Double, val rotulo: String) {
+    companion object {
+        internal fun de(json: JSONObject) = LocalizacaoVaga(
+            json.getDouble("latitude"), json.getDouble("longitude"), json.getString("rotulo")
+        )
     }
 }
 

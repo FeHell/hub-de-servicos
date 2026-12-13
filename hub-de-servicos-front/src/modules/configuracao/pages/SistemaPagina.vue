@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina.vue'
 import AmbienteGlobalFormulario from '../components/AmbienteGlobalFormulario.vue'
+import ParametrosAnuncioFormulario from '../components/ParametrosAnuncioFormulario.vue'
 import ServicoExternoFormulario from '../components/ServicoExternoFormulario.vue'
 import { useConfiguracaoApi, type ServicoExterno } from '../services/configuracaoApi'
 
@@ -49,9 +50,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <CabecalhoPagina titulo="Sistema" descricao="Gerencie as configurações dos serviços externos." />
+  <CabecalhoPagina titulo="Sistema" descricao="Gerencie o ambiente, os valores de divulgação e os serviços externos." />
 
   <AmbienteGlobalFormulario />
+  <ParametrosAnuncioFormulario />
 
   <section class="servicos" aria-labelledby="titulo-servicos" :aria-busy="carregandoServicos">
     <h2 id="titulo-servicos">Serviços externos</h2>

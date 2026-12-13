@@ -18,14 +18,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.CartaoSeguro
+import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // Protótipo somente no front-end: nenhum dado deste anúncio é enviado ao backend.
-// Os tipos de vaga não alteram o valor; cada data de push custa R$ 10,00 e o banner
-// custa R$ 5,00 a cada 10 horas.
 internal class EncontrarTrabalhadorView(
     context: Context,
     estado: Estado,
@@ -33,13 +32,14 @@ internal class EncontrarTrabalhadorView(
     private val guardarRascunho: (RascunhoAnuncio) -> Unit,
     private val abrirCadastroCartao: () -> Unit
 ) : LinearLayout(context) {
+    private val precificacao: ConfiguracaoAnuncio = requireNotNull(estado.configuracaoAnuncio)
     private val vagasSelecionadas = estado.anuncio.vagas.toMutableSet()
     private val vagasPersonalizadas = estado.anuncio.vagasPersonalizadas.toMutableList()
     private var pushSelecionado = estado.anuncio.push
     private val datasPush = estado.anuncio.datasPush.toMutableList()
     private var bannerSelecionado = estado.anuncio.banner
     private var periodosBanner = estado.anuncio.periodosBanner
-        .coerceIn(1, PrecificacaoAnuncio.MAXIMO_PERIODOS_BANNER)
+        .coerceIn(1, precificacao.maximoPeriodosBanner)
     private var inicioBanner: LocalDateTime? = estado.anuncio.inicioBanner
     private var pagamentoSelecionado: FormaPagamentoAnuncio? = estado.anuncio.pagamento
     private val cartoes: List<CartaoSeguro> = estado.cartoes
@@ -140,7 +140,7 @@ internal class EncontrarTrabalhadorView(
         adicionar(linhaAlternavel(
             context.getString(R.string.divulgacao_push_titulo),
             context.getString(R.string.divulgacao_push_descricao,
-                MascaraMoeda.formato(PrecificacaoAnuncio.PUSH)),
+                MascaraMoeda.formato(precificacao.precoPushPorData)),
             pushSelecionado
         ) { selecionado ->
             pushSelecionado = selecionado
@@ -155,7 +155,7 @@ internal class EncontrarTrabalhadorView(
         adicionar(linhaAlternavel(
             context.getString(R.string.divulgacao_banner_titulo),
             context.getString(R.string.divulgacao_banner_descricao,
-                MascaraMoeda.formato(PrecificacaoAnuncio.BANNER_POR_PERIODO)),
+                MascaraMoeda.formato(precificacao.precoBannerPorPeriodo), precificacao.horasPorPeriodoBanner),
             bannerSelecionado
         ) { selecionado ->
             bannerSelecionado = selecionado
@@ -383,7 +383,7 @@ internal class EncontrarTrabalhadorView(
     }
 
     private fun alterarPeriodoBanner(delta: Int) {
-        val novo = (periodosBanner + delta).coerceIn(1, PrecificacaoAnuncio.MAXIMO_PERIODOS_BANNER)
+        val novo = (periodosBanner + delta).coerceIn(1, precificacao.maximoPeriodosBanner)
         if (novo == periodosBanner) return
         periodosBanner = novo
         atualizarSeletorBanner()
@@ -393,17 +393,17 @@ internal class EncontrarTrabalhadorView(
 
     private fun atualizarSeletorBanner() {
         duracaoBanner.text = context.getString(R.string.divulgacao_banner_duracao,
-            periodosBanner * PrecificacaoAnuncio.HORAS_POR_PERIODO_BANNER)
+            periodosBanner * precificacao.horasPorPeriodoBanner)
         val podeDiminuir = periodosBanner > 1
         botaoMenosBanner.isEnabled = podeDiminuir
         botaoMenosBanner.alpha = if (podeDiminuir) 1f else 0.55f
-        val podeAumentar = periodosBanner < PrecificacaoAnuncio.MAXIMO_PERIODOS_BANNER
+        val podeAumentar = periodosBanner < precificacao.maximoPeriodosBanner
         botaoMaisBanner.isEnabled = podeAumentar
         botaoMaisBanner.alpha = if (podeAumentar) 1f else 0.55f
     }
 
     private fun totalAtual() =
-        PrecificacaoAnuncio.total(pushSelecionado, datasPush.size, bannerSelecionado, periodosBanner)
+        PrecificacaoAnuncio.total(precificacao, pushSelecionado, datasPush.size, bannerSelecionado, periodosBanner)
 
     private fun atualizarPagamento() {
         secaoCartao.visibility = if (pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO) {
@@ -504,8 +504,8 @@ internal class EncontrarTrabalhadorView(
     )
 
     private fun atualizarResumo() {
-        val totalPush = PrecificacaoAnuncio.pushTotal(pushSelecionado, datasPush.size)
-        val totalBanner = PrecificacaoAnuncio.bannerTotal(bannerSelecionado, periodosBanner)
+        val totalPush = PrecificacaoAnuncio.pushTotal(precificacao, pushSelecionado, datasPush.size)
+        val totalBanner = PrecificacaoAnuncio.bannerTotal(precificacao, bannerSelecionado, periodosBanner)
         val total = totalPush.add(totalBanner)
         resumoVagas.text = if (vagasSelecionadas.isEmpty()) {
             if (nomeEmpresa.isEmpty()) context.getString(R.string.anuncio_resumo_vagas_padrao_sem_nome)
@@ -519,7 +519,7 @@ internal class EncontrarTrabalhadorView(
             MascaraMoeda.formato(totalPush))
         resumoBanner.visibility = if (bannerSelecionado) View.VISIBLE else View.GONE
         resumoBanner.text = context.getString(R.string.anuncio_resumo_banner,
-            periodosBanner * PrecificacaoAnuncio.HORAS_POR_PERIODO_BANNER,
+            periodosBanner * precificacao.horasPorPeriodoBanner,
             MascaraMoeda.formato(totalBanner))
         totalValor.text = context.getString(R.string.anuncio_total, MascaraMoeda.formato(total))
         if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) atualizarPix()
@@ -546,7 +546,7 @@ internal class EncontrarTrabalhadorView(
         AlertDialog.Builder(context)
             .setTitle(R.string.anuncio_pagamento_indisponivel_titulo)
             .setMessage(context.getString(R.string.anuncio_pagamento_indisponivel_mensagem, forma,
-                MascaraMoeda.formato(rascunho.total())))
+                MascaraMoeda.formato(rascunho.total(precificacao))))
             .setPositiveButton(R.string.anuncio_entendi, null)
             .show()
     }
@@ -612,5 +612,31 @@ internal class EncontrarTrabalhadorView(
         }
         aplicar()
         return linha to { aplicar() }
+    }
+}
+
+internal class ValoresAnuncioIndisponiveisView(
+    context: Context,
+    carregando: Boolean,
+    erro: Int?,
+    voltar: () -> Unit,
+    tentarNovamente: () -> Unit
+) : LinearLayout(context) {
+    init {
+        orientation = VERTICAL
+        background = context.superficie(R.color.gastro_papel, 18, R.color.gastro_linha)
+        setPadding(context.dp(18), context.dp(18), context.dp(18), context.dp(18))
+        adicionar(context.texto(context.getString(R.string.encontrar_trabalhador_titulo), 24,
+            R.color.gastro_oliva, Typeface.create("serif", Typeface.BOLD)))
+        if (carregando) {
+            adicionar(context.texto(context.getString(R.string.anuncio_configuracao_carregando), 15,
+                R.color.gastro_texto_suave), 10)
+        } else {
+            erro?.let { adicionar(context.texto(context.getString(it), 14, R.color.gastro_erro), 10) }
+            adicionar(context.texto(context.getString(R.string.anuncio_configuracao_indisponivel), 15,
+                R.color.gastro_texto_suave), 8)
+            adicionar(context.botaoCadastro(R.string.tentar_novamente, true, false, tentarNovamente), 8)
+        }
+        adicionar(context.botaoCadastro(R.string.perfil_voltar, true, false, voltar), 8)
     }
 }

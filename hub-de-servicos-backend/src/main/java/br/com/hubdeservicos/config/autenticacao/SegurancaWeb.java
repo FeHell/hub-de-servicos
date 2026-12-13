@@ -6,6 +6,7 @@ import br.com.hubdeservicos.controller.app.PerfilAppController;
 import br.com.hubdeservicos.controller.app.CredenciamentoController;
 import br.com.hubdeservicos.controller.app.CartoesAppController;
 import br.com.hubdeservicos.controller.app.NotificacoesAppController;
+import br.com.hubdeservicos.controller.app.ParametrosAnuncioAppController;
 import br.com.hubdeservicos.service.app.AutenticacaoAppService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -63,7 +64,8 @@ public class SegurancaWeb {
                         .permitAll()
                         .requestMatchers(HttpMethod.PUT, PerfilAppController.ROTA + PerfilAppController.PAPEIS,
                                 PerfilAppController.ROTA + PerfilAppController.LOCALIZACAO,
-                                PerfilAppController.ROTA + PerfilAppController.LOCALIZACAO_MANUAL)
+                                PerfilAppController.ROTA + PerfilAppController.LOCALIZACAO_MANUAL,
+                                PerfilAppController.ROTA + PerfilAppController.LOCALIZACAO_VAGA)
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, PerfilAppController.ROTA + PerfilAppController.MUNICIPIOS)
                         .authenticated()
@@ -88,6 +90,8 @@ public class SegurancaWeb {
                         .authenticated().requestMatchers(HttpMethod.POST, AUTENTICACAO + "/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, CartoesAppController.ROTA,
                                 CartoesAppController.ROTA + "/configuracao")
+                        .authenticated()
+                        .requestMatchers(HttpMethod.GET, ParametrosAnuncioAppController.ROTA + "/configuracao")
                         .authenticated()
                         .requestMatchers(HttpMethod.POST, CartoesAppController.ROTA).authenticated()
                         .requestMatchers(HttpMethod.DELETE, CartoesAppController.ROTA + "/{idCartao}").authenticated()

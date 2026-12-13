@@ -151,6 +151,42 @@ class PerfilAppPostgresTest {
     }
 
     @Test
+    void salvaLocalizacaoVagaSomenteParaEmpresaEPreservaNoPerfil() throws Exception {
+        var conta = conta();
+        var outra = conta();
+        String rota = ROTA + "/localizacao-vaga";
+        var local = Map.of("latitude", "-23.561414", "longitude", "-46.655881",
+                "rotulo", "  Avenida Paulista, 1578, Bela Vista, São Paulo  ");
+        enviar(put(rota), null, local).andExpect(status().isUnauthorized());
+        enviar(put(rota), conta, local).andExpect(status().isConflict());
+        enviar(put(ROTA + "/papeis/EMPRESA"), conta, Map.of("selecionado", true)).andExpect(status().isOk());
+        enviar(put(rota), conta, local).andExpect(status().isOk())
+                .andExpect(jsonPath("$.localizacaoVaga.latitude").value(-23.561414))
+                .andExpect(jsonPath("$.localizacaoVaga.longitude").value(-46.655881))
+                .andExpect(jsonPath("$.localizacaoVaga.rotulo")
+                        .value("Avenida Paulista, 1578, Bela Vista, São Paulo"))
+                .andExpect(jsonPath("$.localizacaoVaga.atualizadoEm").exists());
+        enviar(get(ROTA), renovar(conta), null)
+                .andExpect(jsonPath("$.localizacaoVaga.latitude").value(-23.561414))
+                .andExpect(jsonPath("$.localizacaoVaga.rotulo")
+                        .value("Avenida Paulista, 1578, Bela Vista, São Paulo"));
+        enviar(get(ROTA), outra, null).andExpect(jsonPath("$.localizacaoVaga").doesNotExist());
+        enviar(put(rota), conta, Map.of("latitude", 0, "longitude", 0, "rotulo", "Outro ponto"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.localizacaoVaga.latitude").value(0))
+                .andExpect(jsonPath("$.localizacaoVaga.rotulo").value("Outro ponto"));
+        enviar(put(rota), conta, Map.of("latitude", "-23.5614149", "longitude", "-46.6558811",
+                "rotulo", "Precisão do geocodificador"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.localizacaoVaga.latitude").value(-23.561415))
+                .andExpect(jsonPath("$.localizacaoVaga.longitude").value(-46.655881));
+        enviar(put(rota), conta, Map.of("latitude", 91, "longitude", 0, "rotulo", "Fora do limite"))
+                .andExpect(status().isBadRequest());
+        enviar(put(rota), conta, Map.of("latitude", 0, "longitude", 0, "rotulo", " "))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void salvaSomenteMunicipioCanonicoEAtualizaQuandoMuda() throws Exception {
         var conta = conta();
         var outra = conta();

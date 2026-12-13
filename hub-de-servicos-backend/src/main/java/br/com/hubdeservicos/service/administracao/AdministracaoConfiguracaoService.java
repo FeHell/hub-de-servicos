@@ -3,7 +3,10 @@ package br.com.hubdeservicos.service.administracao;
 import br.com.hubdeservicos.common.StatusCadastro;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ServicoInfoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ModoDesenvolvimentoBean;
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ParametrosAnuncioBean;
+import br.com.hubdeservicos.entity.configuracao.ConfiguracaoSistemaEntity;
 import br.com.hubdeservicos.service.configuracao.AmbienteServicosService;
+import br.com.hubdeservicos.service.configuracao.ParametrosAnuncioService;
 import static br.com.hubdeservicos.service.configuracao.AmbienteServicosService.DEV_MODE;
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
 import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService;
@@ -13,6 +16,7 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -29,13 +33,16 @@ public class AdministracaoConfiguracaoService {
     private final RegistroAdministrativo registro;
     private final Clock relogio;
     private final ConfiguracoesExternasService externas;
+    private final ParametrosAnuncioService parametrosAnuncio;
 
     public AdministracaoConfiguracaoService(ConfiguracaoSistemaRepository configuracoes,
-            RegistroAdministrativo registro, Clock relogio, ConfiguracoesExternasService externas) {
+            RegistroAdministrativo registro, Clock relogio, ConfiguracoesExternasService externas,
+            ParametrosAnuncioService parametrosAnuncio) {
         this.configuracoes = configuracoes;
         this.registro = registro;
         this.relogio = relogio;
         this.externas = externas;
+        this.parametrosAnuncio = parametrosAnuncio;
     }
 
     public ModoDesenvolvimentoBean consultarModoDesenvolvimento() {
@@ -78,6 +85,20 @@ public class AdministracaoConfiguracaoService {
             registro.registrarAlteracaoServico(alterada.getId(), servico.name(), alterada.getChave());
         }
         return externas.consultar(servico);
+    }
+
+    public ParametrosAnuncioBean consultarParametrosAnuncio() {
+        return parametrosAnuncio.consultar();
+    }
+
+    @Transactional
+    public ParametrosAnuncioBean atualizarParametrosAnuncio(ParametrosAnuncioBean dados) {
+        Set<ConfiguracaoSistemaEntity> alteradas = parametrosAnuncio.atualizar(dados);
+        for (var alterada : alteradas) {
+            registro.registrarAlteracaoServico(alterada.getId(), ParametrosAnuncioService.SERVICO,
+                    alterada.getChave());
+        }
+        return parametrosAnuncio.consultar();
     }
 
 }

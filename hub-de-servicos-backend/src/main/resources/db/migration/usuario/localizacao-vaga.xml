@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="1-usuario-localizacao-vaga" author="sistema">
+        <addColumn tableName="usuario">
+            <column name="localizacao_vaga_latitude" type="NUMERIC(9,6)"/>
+            <column name="localizacao_vaga_longitude" type="NUMERIC(9,6)"/>
+            <column name="localizacao_vaga_rotulo" type="VARCHAR(200)"/>
+            <column name="localizacao_vaga_atualizada_em" type="TIMESTAMPTZ"/>
+        </addColumn>
+        <sql>
+            ALTER TABLE usuario ADD CONSTRAINT ck_usuario_localizacao_vaga CHECK (
+                (localizacao_vaga_latitude IS NULL AND localizacao_vaga_longitude IS NULL
+                    AND localizacao_vaga_rotulo IS NULL AND localizacao_vaga_atualizada_em IS NULL)
+                OR (
+                    localizacao_vaga_latitude BETWEEN -90 AND 90
+                    AND localizacao_vaga_longitude BETWEEN -180 AND 180
+                    AND localizacao_vaga_rotulo IS NOT NULL
+                    AND length(btrim(localizacao_vaga_rotulo)) &gt; 0
+                    AND localizacao_vaga_atualizada_em IS NOT NULL
+                )
+            );
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+                DO $$ BEGIN
+                    IF EXISTS (SELECT 1 FROM usuario WHERE localizacao_vaga_latitude IS NOT NULL) THEN
+                        RAISE EXCEPTION 'Exporte e preserve as localizações de vaga antes de reverter.';
+                    END IF;
+                END $$;
+            </sql>
+            <sql>ALTER TABLE usuario DROP CONSTRAINT ck_usuario_localizacao_vaga;</sql>
+            <dropColumn tableName="usuario" columnName="localizacao_vaga_atualizada_em"/>
+            <dropColumn tableName="usuario" columnName="localizacao_vaga_rotulo"/>
+            <dropColumn tableName="usuario" columnName="localizacao_vaga_longitude"/>
+            <dropColumn tableName="usuario" columnName="localizacao_vaga_latitude"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
