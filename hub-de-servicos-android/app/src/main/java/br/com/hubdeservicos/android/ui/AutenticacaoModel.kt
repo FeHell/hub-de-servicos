@@ -6,6 +6,8 @@ import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.AnuncioApi
 import br.com.hubdeservicos.android.auth.CadastroUsuario
 import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
+import br.com.hubdeservicos.android.auth.PedidoPagamentoAnuncio
+import br.com.hubdeservicos.android.auth.PagamentoAnuncioResultado
 import br.com.hubdeservicos.android.auth.CredenciamentoApi
 import br.com.hubdeservicos.android.auth.CartaoSeguro
 import br.com.hubdeservicos.android.auth.ConfiguracaoTokenizacao
@@ -27,13 +29,16 @@ import br.com.hubdeservicos.android.auth.Usuario
 import br.com.hubdeservicos.android.rede.ResultadoCep
 import br.com.hubdeservicos.android.rede.ViaCep
 import java.io.IOException
+import java.math.BigDecimal
+import java.util.UUID
 import java.util.concurrent.Executors
 import org.json.JSONException
 
 enum class Tela(internal val papelNecessario: PapelUsuario? = null) {
     RESTAURAR, LOGIN, CADASTRO, HOME, PERFIL,
     CREDENCIAMENTO(PapelUsuario.TRABALHADOR), CARTAO_CREDITO(PapelUsuario.EMPRESA),
-    ENCONTRAR_TRABALHADOR(PapelUsuario.EMPRESA), LOCALIZACAO_VAGA(PapelUsuario.EMPRESA)
+    ENCONTRAR_TRABALHADOR(PapelUsuario.EMPRESA), LOCALIZACAO_VAGA(PapelUsuario.EMPRESA),
+    CELEBRACAO_PAGAMENTO(PapelUsuario.EMPRESA)
 }
 
 data class Estado(
@@ -60,6 +65,7 @@ data class Estado(
     // Rascunho local do anúncio de vaga (somente front-end, sem persistência no backend).
     val anuncio: RascunhoAnuncio = RascunhoAnuncio(),
     val configuracaoAnuncio: ConfiguracaoAnuncio? = null,
+    val pagamentoAnuncio: PagamentoAnuncioResultado? = null,
     // Tela de origem quando o cadastro de cartão é aberto a partir do anúncio.
     val retornoCartao: Tela? = null,
     // Ponto escolhido no mapa para a vaga e salvo no perfil do usuário Empresa.
@@ -134,6 +140,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             Tela.CARTAO_CREDITO -> fecharCartaoCredito()
             Tela.ENCONTRAR_TRABALHADOR -> fecharEncontrarTrabalhador()
             Tela.LOCALIZACAO_VAGA -> fecharLocalizacaoVaga()
+            Tela.CELEBRACAO_PAGAMENTO -> fecharCelebracaoPagamento()
             Tela.CREDENCIAMENTO -> {
                 if (!estado.carregando) {
                     if (estado.etapaCredenciamento == 0) fecharCredenciamento()
@@ -269,7 +276,8 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         if (estado.carregando || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR)) return
         atualizar(estado.copy(tela = Tela.ENCONTRAR_TRABALHADOR, anuncio = RascunhoAnuncio(),
             cartoes = emptyList(), cartoesCarregados = false, retornoCartao = null,
-            configuracaoAnuncio = null, carregando = false, mensagem = null, erro = null, erroPerfil = null))
+            configuracaoAnuncio = null, pagamentoAnuncio = null,
+            carregando = false, mensagem = null, erro = null, erroPerfil = null))
         executar(cadastral = true) {
             val parametros = sessao.autenticado { apiAnuncio.consultarConfiguracaoAnuncio(it) }
             val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
@@ -306,6 +314,12 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         }
     }
 
+    fun fecharCelebracaoPagamento() {
+        if (estado.tela == Tela.CELEBRACAO_PAGAMENTO && !estado.carregando) {
+            atualizar(estado.copy(tela = Tela.HOME))
+        }
+    }
+
     // Mostra a Home imediatamente e persiste no perfil; em caso de falha a Home exibe o erro.
     fun salvarLocalizacaoVaga(localizacao: LocalizacaoVaga) {
         if (estado.tela != Tela.LOCALIZACAO_VAGA) return
@@ -319,7 +333,60 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     // Atualiza o rascunho local sem notificar a tela: a própria view já reflete a escolha.
     internal fun guardarRascunhoAnuncio(rascunho: RascunhoAnuncio) {
-        estado = estado.copy(anuncio = rascunho)
+        val anterior = estado.anuncio
+        val alterado = rascunho.copy(idempotenciaPagamento = anterior.idempotenciaPagamento) != anterior
+        val situacao = estado.pagamentoAnuncio?.status
+        val pagamentoEmAberto = situacao in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
+        estado = estado.copy(
+            anuncio = rascunho.copy(idempotenciaPagamento = if (pagamentoEmAberto)
+                anterior.idempotenciaPagamento ?: estado.pagamentoAnuncio?.id else if (alterado) null
+                else anterior.idempotenciaPagamento),
+            pagamentoAnuncio = if (alterado && !pagamentoEmAberto) null else estado.pagamentoAnuncio
+        )
+    }
+
+    fun pagarAnuncio(rascunho: RascunhoAnuncio) {
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
+            || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR) || !rascunho.podeContinuar()) return
+        if (estado.pagamentoAnuncio?.status == "PAGO") return
+        val statusAtual = estado.pagamentoAnuncio?.status
+        val chaveExistente = estado.anuncio.idempotenciaPagamento ?: rascunho.idempotenciaPagamento
+        val idempotencia = if (statusAtual in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO"))
+            chaveExistente ?: estado.pagamentoAnuncio?.id ?: UUID.randomUUID().toString()
+        else UUID.randomUUID().toString()
+        val preparado = rascunho.copy(idempotenciaPagamento = idempotencia)
+        estado = estado.copy(anuncio = preparado, pagamentoAnuncio = null)
+        executar(cadastral = true, operacaoPagamentoAnuncio = true) {
+            val pedido = PedidoPagamentoAnuncio(
+                idempotencia = idempotencia,
+                vagas = preparado.vagas,
+                vagasPersonalizadas = preparado.vagasPersonalizadas,
+                push = preparado.push,
+                datasPush = preparado.datasPush,
+                banner = preparado.banner,
+                periodosBanner = preparado.periodosBanner,
+                inicioBanner = preparado.inicioBanner,
+                cartaoId = requireNotNull(preparado.cartaoId),
+                enderecoCobranca = preparado.enderecoCobranca
+            )
+            val resultado = sessao.autenticado { apiAnuncio.pagarAnuncio(it, pedido) }
+            estado.copy(anuncio = preparado.copy(idempotenciaPagamento = resultado.id),
+                pagamentoAnuncio = resultado,
+                tela = if (resultado.status == "PAGO") Tela.CELEBRACAO_PAGAMENTO else Tela.ENCONTRAR_TRABALHADOR,
+                carregando = false, erro = null, erroPerfil = null)
+        }
+    }
+
+    fun consultarPagamentoAnuncio(id: String) {
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
+            || estado.pagamentoAnuncio?.status == "PAGO") return
+        executar(cadastral = true, operacaoPagamentoAnuncio = true) {
+            val resultado = sessao.autenticado { apiAnuncio.consultarPagamentoAnuncio(it, id) }
+            estado.copy(anuncio = estado.anuncio.copy(idempotenciaPagamento = resultado.id),
+                pagamentoAnuncio = resultado,
+                tela = if (resultado.status == "PAGO") Tela.CELEBRACAO_PAGAMENTO else Tela.ENCONTRAR_TRABALHADOR,
+                carregando = false, erro = null, erroPerfil = null)
+        }
     }
 
     private fun podeEditarCredenciamento() = estado.tela == Tela.CREDENCIAMENTO &&
@@ -547,6 +614,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     private fun executar(cadastral: Boolean = false, operacaoRecebedor: Boolean = false,
                          alteraSituacao: Boolean = false, excluindoCredenciamento: Boolean = false,
+                         operacaoPagamentoAnuncio: Boolean = false,
                          operacao: () -> Estado) {
         if (estado.carregando) return
         val anterior = estado
@@ -556,6 +624,13 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
                 operacao()
             } catch (falha: FalhaApi) {
                 if (cadastral && falha.status == 401) Estado(Tela.LOGIN, erro = R.string.erro_sessao)
+                else if (operacaoPagamentoAnuncio) {
+                    val detalhe = falha.mensagemPerfil
+                        ?: "O backend respondeu HTTP ${falha.status} sem detalhe legível."
+                    val referencia = anterior.anuncio.idempotenciaPagamento
+                        ?.let { "\nReferência: $it" }.orEmpty()
+                    anterior.copy(erroPerfil = "HTTP ${falha.status}: $detalhe$referencia", erro = null)
+                }
                 else if (anterior.tela == Tela.CARTAO_CREDITO && falha.mensagemPerfil != null)
                     anterior.copy(erroPerfil = falha.mensagemPerfil)
                 else if (anterior.tela == Tela.CREDENCIAMENTO &&
@@ -600,14 +675,22 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
                 else anterior.copy(erro = quandoFalha(falha, anterior.tela))
             } catch (_: IOException) {
                 if (excluindoCredenciamento) anterior.reiniciarCredenciamento().copy(credenciamento = null, erro = R.string.cred_exclusao_verificar)
+                else if (operacaoPagamentoAnuncio) anterior.copy(pagamentoAnuncio = pagamentoIndeterminado(anterior),
+                    erro = R.string.erro_conexao)
                 else anterior.copy(erro = R.string.erro_conexao, recebedor = anterior.recebedor.takeUnless { alteraSituacao })
             } catch (_: JSONException) {
                 if (excluindoCredenciamento) anterior.reiniciarCredenciamento().copy(credenciamento = null, erro = R.string.cred_exclusao_verificar)
+                else if (operacaoPagamentoAnuncio) anterior.copy(pagamentoAnuncio = pagamentoIndeterminado(anterior),
+                    erro = R.string.erro_resposta)
                 else anterior.copy(erro = R.string.erro_resposta, recebedor = anterior.recebedor.takeUnless { alteraSituacao })
             } catch (_: IllegalArgumentException) {
-                anterior.copy(erro = R.string.erro_resposta, recebedor = anterior.recebedor.takeUnless { alteraSituacao })
+                if (operacaoPagamentoAnuncio) anterior.copy(pagamentoAnuncio = pagamentoIndeterminado(anterior),
+                    erro = R.string.erro_resposta)
+                else anterior.copy(erro = R.string.erro_resposta, recebedor = anterior.recebedor.takeUnless { alteraSituacao })
             } catch (_: IllegalStateException) {
-                anterior.copy(erro = R.string.erro_configuracao)
+                if (operacaoPagamentoAnuncio) anterior.copy(pagamentoAnuncio = pagamentoIndeterminado(anterior),
+                    erro = R.string.erro_configuracao)
+                else anterior.copy(erro = R.string.erro_configuracao)
             }
             val cartoesCarregados = novoEstado.cartoesCarregados ||
                 (anterior.tela == Tela.CARTAO_CREDITO && novoEstado.tela == Tela.CARTAO_CREDITO)
@@ -630,5 +713,16 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         409 -> R.string.erro_cadastro_conflito
         429 -> R.string.erro_limite
         else -> R.string.erro_servico
+    }
+
+    private fun pagamentoIndeterminado(estado: Estado): PagamentoAnuncioResultado? {
+        val id = estado.anuncio.idempotenciaPagamento ?: return null
+        val centavos = runCatching {
+            estado.configuracaoAnuncio?.let { estado.anuncio.total(it).movePointRight(2).longValueExact() } ?: 0L
+        }.getOrDefault(0L)
+        val cartao = estado.cartoes.firstOrNull { it.id == estado.anuncio.cartaoId }
+        return PagamentoAnuncioResultado(id, "INDETERMINADO", centavos, "BRL",
+            cartao?.bandeira.orEmpty(), cartao?.ultimosQuatro.orEmpty(),
+            "Não foi possível confirmar a resposta. Verifique o pagamento antes de tentar outra vez.")
     }
 }

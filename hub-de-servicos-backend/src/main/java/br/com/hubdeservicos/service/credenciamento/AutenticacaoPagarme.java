@@ -60,6 +60,10 @@ public class AutenticacaoPagarme {
             return stone.getPublicKey();
         }
 
+        public String getRecipientMaster() {
+            return stone.getRecipientMaster();
+        }
+
         public void aplicarAutenticacao(HttpHeaders cabecalhos) {
             cabecalhos.setBasicAuth(stone.getSecretKey(), "", StandardCharsets.UTF_8);
         }

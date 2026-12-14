@@ -3,12 +3,13 @@ package br.com.hubdeservicos.android.ui
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
+import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
+import android.text.method.DigitsKeyListener
 import android.view.Gravity
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -19,18 +20,24 @@ import android.widget.LinearLayout
 import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.CartaoSeguro
 import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
+import br.com.hubdeservicos.android.auth.EnderecoCobranca
+import br.com.hubdeservicos.android.rede.ResultadoCep
+import br.com.hubdeservicos.android.rede.cepParaConsulta
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Protótipo somente no front-end: nenhum dado deste anúncio é enviado ao backend.
+// Fluxo de divulgação com cobrança no backend pelo cartão salvo da empresa.
 internal class EncontrarTrabalhadorView(
     context: Context,
-    estado: Estado,
+    private val estado: Estado,
     private val voltar: () -> Unit,
     private val guardarRascunho: (RascunhoAnuncio) -> Unit,
-    private val abrirCadastroCartao: () -> Unit
+    private val abrirCadastroCartao: () -> Unit,
+    private val consultarCep: (String, (ResultadoCep) -> Unit) -> Unit,
+    private val pagarAnuncio: (RascunhoAnuncio) -> Unit,
+    private val consultarPagamento: (String) -> Unit
 ) : LinearLayout(context) {
     private val precificacao: ConfiguracaoAnuncio = requireNotNull(estado.configuracaoAnuncio)
     private val vagasSelecionadas = estado.anuncio.vagas.toMutableSet()
@@ -41,7 +48,6 @@ internal class EncontrarTrabalhadorView(
     private var periodosBanner = estado.anuncio.periodosBanner
         .coerceIn(1, precificacao.maximoPeriodosBanner)
     private var inicioBanner: LocalDateTime? = estado.anuncio.inicioBanner
-    private var pagamentoSelecionado: FormaPagamentoAnuncio? = estado.anuncio.pagamento
     private val cartoes: List<CartaoSeguro> = estado.cartoes
     private val cartoesCarregados: Boolean = estado.cartoesCarregados
     private val nomeEmpresa: String = estado.perfil?.nome?.trim().orEmpty()
@@ -83,22 +89,52 @@ internal class EncontrarTrabalhadorView(
     private val botaoConfirmar: Button = context.botaoCadastro(R.string.anuncio_confirmar, false) { confirmar() }
 
     private val secaoCartao = LinearLayout(context).apply { orientation = VERTICAL }
-    private val secaoPix = LinearLayout(context).apply {
+    private val enderecoInicial = estado.anuncio.enderecoCobranca
+    private val cepCobranca = context.entrada(InputType.TYPE_CLASS_NUMBER,
+        context.getString(R.string.anuncio_endereco_cep)).apply {
+        setText(formatarCep(enderecoInicial.cep))
+        filters = arrayOf(InputFilter.LengthFilter(9))
+    }
+    private val logradouroCobranca = campoEndereco(R.string.anuncio_endereco_logradouro,
+        enderecoInicial.logradouro, 100)
+    private val numeroCobranca = campoEndereco(R.string.anuncio_endereco_numero,
+        enderecoInicial.numero, 20)
+    private val complementoCobranca = campoEndereco(R.string.anuncio_endereco_complemento,
+        enderecoInicial.complemento, 128)
+    private val bairroCobranca = campoEndereco(R.string.anuncio_endereco_bairro,
+        enderecoInicial.bairro, 80)
+    private val cidadeCobranca = campoEndereco(R.string.anuncio_endereco_cidade,
+        enderecoInicial.cidade, 64)
+    private val ufCobranca = campoEndereco(R.string.anuncio_endereco_uf,
+        enderecoInicial.uf, 2).apply {
+        filters = arrayOf(InputFilter.LengthFilter(2), InputFilter.AllCaps())
+    }
+    private val statusCep = context.texto("", 13, R.color.gastro_texto_suave).apply {
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    private val secaoEnderecoCobranca = LinearLayout(context).apply {
         orientation = VERTICAL
         background = context.superficie(R.color.gastro_fundo, 12, R.color.gastro_linha)
-        setPadding(context.dp(14), context.dp(14), context.dp(14), context.dp(14))
+        setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
+        adicionar(context.texto(context.getString(R.string.anuncio_endereco_titulo), 16,
+            R.color.gastro_texto, Typeface.DEFAULT_BOLD))
+        adicionar(context.texto(context.getString(R.string.anuncio_endereco_ajuda), 13,
+            R.color.gastro_texto_suave), 4)
+        adicionar(cepCobranca, 8)
+        adicionar(statusCep, 2)
+        adicionar(logradouroCobranca, 4)
+        adicionar(numeroCobranca, 4)
+        adicionar(complementoCobranca, 4)
+        adicionar(bairroCobranca, 4)
+        adicionar(cidadeCobranca, 4)
+        adicionar(ufCobranca, 4)
     }
-    private val qrPix = QrCodeFakeView(context)
-    private val codigoPixTexto = context.texto("", 12, R.color.gastro_texto_suave).apply {
-        typeface = Typeface.MONOSPACE
-        setTextIsSelectable(true)
-    }
-    private val botaoCopiarPix = context.botaoCadastro(R.string.pix_copiar_codigo, true, false) { copiarPix() }
-    private val statusPix = context.texto(context.getString(R.string.pix_codigo_copiado), 14, R.color.gastro_oliva)
-        .apply { visibility = View.GONE }
-    private val semValorPix = context.texto(context.getString(R.string.pix_sem_valor), 14,
-        R.color.gastro_texto_suave).apply { visibility = View.GONE }
-    private var codigoPixAtual: String? = null
+    private val resultadoPagamento = context.texto("", 14, R.color.gastro_oliva)
+        .apply {
+            visibility = View.GONE
+            setTextIsSelectable(true)
+        }
 
     init {
         orientation = VERTICAL
@@ -112,7 +148,9 @@ internal class EncontrarTrabalhadorView(
         adicionar(context.texto(context.getString(R.string.encontrar_trabalhador_descricao), 16,
             R.color.gastro_texto), 10)
         (estado.erroPerfil ?: estado.erro?.let(context::getString))?.let {
-            adicionar(context.texto(it, 14, R.color.gastro_erro), 10)
+            adicionar(context.texto(it, 14, R.color.gastro_erro).apply {
+                setTextIsSelectable(true)
+            }, 10)
         }
 
         tituloSecao(R.string.vaga_tipo_titulo, 20)
@@ -202,38 +240,12 @@ internal class EncontrarTrabalhadorView(
         adicionar(cartaoTotal, 10)
 
         tituloSecao(R.string.pagamento_titulo, 24)
-        var atualizarCartao: () -> Unit = {}
-        var atualizarPix: () -> Unit = {}
-        val opcaoCartao = linhaOpcao(
-            context.getString(R.string.pagamento_cartao_credito), null,
-            { pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO }
-        ) {
-            pagamentoSelecionado = FormaPagamentoAnuncio.CARTAO_CREDITO
-            atualizarCartao()
-            atualizarPix()
-            salvar()
-            atualizarPagamento()
-            atualizarResumo()
-        }
-        atualizarCartao = opcaoCartao.second
-        adicionar(opcaoCartao.first, 10)
-        val opcaoPix = linhaOpcao(
-            context.getString(R.string.pagamento_pix), null,
-            { pagamentoSelecionado == FormaPagamentoAnuncio.PIX }
-        ) {
-            pagamentoSelecionado = FormaPagamentoAnuncio.PIX
-            atualizarCartao()
-            atualizarPix()
-            salvar()
-            atualizarPagamento()
-            atualizarResumo()
-        }
-        atualizarPix = opcaoPix.second
-        adicionar(opcaoPix.first, 8)
-
         adicionar(secaoCartao, 12)
-        montarSecaoPix()
-        adicionar(secaoPix, 12)
+        adicionar(secaoEnderecoCobranca, 8)
+        adicionar(resultadoPagamento, 8)
+        aplicarMascaraCep()
+        configurarBuscaCep()
+        observarAlteracoesEndereco()
 
         adicionar(dica, 14)
         adicionar(botaoConfirmar, 8)
@@ -257,22 +269,6 @@ internal class EncontrarTrabalhadorView(
             visibility = if (pushSelecionado) View.VISIBLE else View.GONE
         }
         renderizarDatasPush()
-    }
-
-    private fun montarSecaoPix() {
-        secaoPix.apply {
-            adicionar(context.texto(context.getString(R.string.pix_instrucao), 14, R.color.gastro_texto))
-            addView(qrPix, LayoutParams(context.dp(190), context.dp(190)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = context.dp(10)
-            })
-            adicionar(codigoPixTexto, 10)
-            adicionar(botaoCopiarPix, 8)
-            adicionar(statusPix, 6)
-            adicionar(context.texto(context.getString(R.string.pix_aviso_demonstracao), 12,
-                R.color.gastro_texto_suave), 8)
-            adicionar(semValorPix, 8)
-        }
     }
 
     private fun tituloSecao(recurso: Int, margem: Int) {
@@ -406,24 +402,43 @@ internal class EncontrarTrabalhadorView(
         PrecificacaoAnuncio.total(precificacao, pushSelecionado, datasPush.size, bannerSelecionado, periodosBanner)
 
     private fun atualizarPagamento() {
-        secaoCartao.visibility = if (pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO) {
-            View.VISIBLE
-        } else View.GONE
-        secaoPix.visibility = if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) {
-            View.VISIBLE
-        } else View.GONE
-        if (pagamentoSelecionado == FormaPagamentoAnuncio.CARTAO_CREDITO) renderizarCartao()
-        if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) atualizarPix()
+        secaoCartao.visibility = View.VISIBLE
+        renderizarCartao()
+        val pagamento = estado.pagamentoAnuncio
+        resultadoPagamento.visibility = if (pagamento == null) View.GONE else View.VISIBLE
+        if (pagamento != null) {
+            val situacao = when (pagamento.status) {
+                "PAGO" -> context.getString(R.string.anuncio_pagamento_aprovado,
+                    MascaraMoeda.formato(BigDecimal.valueOf(pagamento.totalCentavos, 2)),
+                    pagamento.bandeira, pagamento.ultimosQuatro)
+                else -> pagamento.mensagem
+            }
+            resultadoPagamento.text = "$situacao\n${context.getString(R.string.pagamento_referencia, pagamento.id)}"
+            resultadoPagamento.setTextColor(context.getColor(when (pagamento.status) {
+                "PAGO" -> R.color.gastro_oliva
+                "RECUSADO", "ERRO" -> R.color.gastro_erro
+                else -> R.color.gastro_texto
+            }))
+        }
+        botaoConfirmar.text = context.getString(when (pagamento?.status) {
+            "PAGO" -> R.string.pagamento_confirmado
+            "PENDENTE", "PROCESSANDO" -> R.string.pagamento_consultar
+            "INDETERMINADO" -> R.string.pagamento_verificar
+            "RECUSADO", "ERRO" -> R.string.pagamento_tentar_novamente
+            else -> R.string.anuncio_confirmar
+        })
     }
 
     private fun renderizarCartao() {
         secaoCartao.removeAllViews()
         if (!cartoesCarregados) {
+            secaoEnderecoCobranca.visibility = View.GONE
             secaoCartao.adicionar(context.texto(context.getString(R.string.cartao_carregando), 14,
                 R.color.gastro_texto_suave))
             return
         }
         if (cartoes.isEmpty()) {
+            secaoEnderecoCobranca.visibility = View.GONE
             secaoCartao.adicionar(context.texto(context.getString(R.string.cartao_sem_cartoes), 14,
                 R.color.gastro_texto_suave))
             secaoCartao.adicionar(context.botaoCadastro(R.string.cartao_cadastrar, true, false) {
@@ -432,6 +447,7 @@ internal class EncontrarTrabalhadorView(
             }, 8)
             return
         }
+        secaoEnderecoCobranca.visibility = View.VISIBLE
         val selecionado = cartoes.firstOrNull { it.id == cartaoSelecionadoId } ?: cartoes.first()
         secaoCartao.adicionar(LinearLayout(context).apply {
             orientation = VERTICAL
@@ -467,30 +483,6 @@ internal class EncontrarTrabalhadorView(
             .show()
     }
 
-    private fun atualizarPix() {
-        val total = totalAtual()
-        val temValor = total > BigDecimal.ZERO
-        val visivel = if (temValor) View.VISIBLE else View.GONE
-        qrPix.visibility = visivel
-        codigoPixTexto.visibility = visivel
-        botaoCopiarPix.visibility = visivel
-        semValorPix.visibility = if (temValor) View.GONE else View.VISIBLE
-        if (!temValor) return
-        val codigo = PixFake.codigo(total)
-        if (codigo == codigoPixAtual) return
-        codigoPixAtual = codigo
-        codigoPixTexto.text = codigo
-        qrPix.semente = codigo
-        statusPix.visibility = View.GONE
-    }
-
-    private fun copiarPix() {
-        val codigo = codigoPixAtual ?: return
-        context.getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText("PIX", codigo))
-        statusPix.visibility = View.VISIBLE
-    }
-
     private fun rascunhoAtual() = RascunhoAnuncio(
         vagas = vagasSelecionadas.toSet(),
         vagasPersonalizadas = vagasPersonalizadas.toList(),
@@ -499,9 +491,121 @@ internal class EncontrarTrabalhadorView(
         banner = bannerSelecionado,
         periodosBanner = periodosBanner,
         inicioBanner = inicioBanner,
-        pagamento = pagamentoSelecionado,
-        cartaoId = cartaoSelecionadoId
+        enderecoCobranca = enderecoCobrancaAtual(),
+        cartaoId = cartaoSelecionadoId,
+        idempotenciaPagamento = estado.anuncio.idempotenciaPagamento
     )
+
+    private fun campoEndereco(rotulo: Int, valor: String, limite: Int) =
+        context.entrada(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS,
+            context.getString(rotulo)).apply {
+            setText(valor)
+            filters = arrayOf(InputFilter.LengthFilter(limite))
+        }
+
+    private fun enderecoCobrancaAtual() = EnderecoCobranca(
+        cep = cepCobranca.text.toString().filter { it.isDigit() },
+        logradouro = logradouroCobranca.text.toString().trim(),
+        numero = numeroCobranca.text.toString().trim(),
+        complemento = complementoCobranca.text.toString().trim(),
+        bairro = bairroCobranca.text.toString().trim(),
+        cidade = cidadeCobranca.text.toString().trim(),
+        uf = ufCobranca.text.toString().trim().uppercase()
+    )
+
+    private fun aplicarMascaraCep() {
+        cepCobranca.keyListener = DigitsKeyListener.getInstance("0123456789-")
+        cepCobranca.addTextChangedListener(object : TextWatcher {
+            private var formatando = false
+
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
+
+            override fun afterTextChanged(s: Editable) {
+                if (formatando) return
+                val cursor = cepCobranca.selectionStart.coerceIn(0, s.length)
+                val digitosAntesDoCursor = s.substring(0, cursor).count(Char::isDigit)
+                val formatado = formatarCep(s.toString())
+                if (formatado == s.toString()) return
+                val novoCursor = if (digitosAntesDoCursor == 0) 0 else {
+                    var vistos = 0
+                    formatado.indexOfFirst { it.isDigit() && ++vistos == digitosAntesDoCursor }
+                        .let { if (it < 0) formatado.length else it + 1 }
+                }
+                formatando = true
+                try {
+                    s.replace(0, s.length, formatado)
+                    cepCobranca.setSelection(novoCursor.coerceAtMost(s.length))
+                } finally {
+                    formatando = false
+                }
+            }
+        })
+    }
+
+    private fun configurarBuscaCep() {
+        var emConsulta: String? = null
+        var ultimoCep = cepParaConsulta(cepCobranca.text.toString()).takeIf {
+            enderecoInicial.logradouro.isNotBlank() && enderecoInicial.cidade.isNotBlank()
+        }
+        cepCobranca.setOnFocusChangeListener { _, temFoco ->
+            if (temFoco || !isAttachedToWindow || cepCobranca.text.isBlank()) return@setOnFocusChangeListener
+            val consultado = cepParaConsulta(cepCobranca.text.toString())
+            if (consultado == null) {
+                statusCep.setText(R.string.anuncio_cep_invalido)
+                statusCep.visibility = View.VISIBLE
+                return@setOnFocusChangeListener
+            }
+            if (consultado == emConsulta || consultado == ultimoCep) return@setOnFocusChangeListener
+            emConsulta = consultado
+            statusCep.setText(R.string.anuncio_cep_buscando)
+            statusCep.visibility = View.VISIBLE
+            val originais = listOf(logradouroCobranca, bairroCobranca, cidadeCobranca, ufCobranca)
+                .map { it.text.toString() }
+            consultarCep(consultado) { resultado ->
+                if (!isAttachedToWindow || emConsulta != consultado ||
+                    cepParaConsulta(cepCobranca.text.toString()) != consultado) return@consultarCep
+                emConsulta = null
+                when (resultado) {
+                    is ResultadoCep.Encontrado -> {
+                        ultimoCep = consultado
+                        fun preencher(campo: android.widget.EditText, original: String, valor: String) {
+                            if (campo.text.toString() == original && valor.isNotBlank()) campo.setText(valor)
+                        }
+                        preencher(logradouroCobranca, originais[0], resultado.logradouro)
+                        preencher(bairroCobranca, originais[1], resultado.bairro)
+                        resultado.municipio?.let { municipio ->
+                            preencher(cidadeCobranca, originais[2], municipio.nome)
+                            preencher(ufCobranca, originais[3], municipio.uf)
+                        }
+                        statusCep.visibility = View.GONE
+                    }
+                    ResultadoCep.NaoEncontrado -> {
+                        ultimoCep = consultado
+                        statusCep.setText(R.string.anuncio_cep_nao_encontrado)
+                    }
+                    ResultadoCep.Indisponivel -> statusCep.setText(R.string.anuncio_cep_indisponivel)
+                    ResultadoCep.Invalido -> statusCep.setText(R.string.anuncio_cep_invalido)
+                }
+            }
+        }
+    }
+
+    private fun formatarCep(valor: String): String {
+        val digitos = valor.filter(Char::isDigit).take(8)
+        return if (digitos.length > 5) digitos.take(5) + "-" + digitos.drop(5) else digitos
+    }
+
+    private fun observarAlteracoesEndereco() {
+        listOf(cepCobranca, logradouroCobranca, numeroCobranca, complementoCobranca,
+            bairroCobranca, cidadeCobranca, ufCobranca).forEach { campo ->
+            campo.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable) = atualizarResumo()
+            })
+        }
+    }
 
     private fun atualizarResumo() {
         val totalPush = PrecificacaoAnuncio.pushTotal(precificacao, pushSelecionado, datasPush.size)
@@ -522,16 +626,17 @@ internal class EncontrarTrabalhadorView(
             periodosBanner * precificacao.horasPorPeriodoBanner,
             MascaraMoeda.formato(totalBanner))
         totalValor.text = context.getString(R.string.anuncio_total, MascaraMoeda.formato(total))
-        if (pagamentoSelecionado == FormaPagamentoAnuncio.PIX) atualizarPix()
         val valido = rascunhoAtual().podeContinuar()
-        botaoConfirmar.isEnabled = valido
-        botaoConfirmar.alpha = if (valido) 1f else 0.55f
+        val podePagar = valido && !estado.carregando && estado.pagamentoAnuncio?.status != "PAGO"
+        botaoConfirmar.isEnabled = podePagar
+        botaoConfirmar.alpha = if (podePagar) 1f else 0.55f
         dica.visibility = if (valido) View.GONE else View.VISIBLE
         dica.text = context.getString(when {
             !pushSelecionado && !bannerSelecionado -> R.string.anuncio_dica_sem_divulgacao
             pushSelecionado && datasPush.isEmpty() -> R.string.anuncio_dica_sem_data_push
             bannerSelecionado && inicioBanner == null -> R.string.anuncio_dica_sem_inicio_banner
-            pagamentoSelecionado == null -> R.string.anuncio_dica_sem_pagamento
+            !cartoesCarregados || cartoes.isEmpty() || cartaoSelecionadoId == null -> R.string.anuncio_dica_sem_cartao
+            !rascunhoAtual().enderecoCobranca.valido() -> R.string.anuncio_dica_endereco_cobranca
             else -> R.string.anuncio_dica_sem_cartao
         })
     }
@@ -539,16 +644,13 @@ internal class EncontrarTrabalhadorView(
     private fun confirmar() {
         val rascunho = rascunhoAtual()
         if (!rascunho.podeContinuar()) return
-        val forma = context.getString(when (pagamentoSelecionado) {
-            FormaPagamentoAnuncio.CARTAO_CREDITO -> R.string.pagamento_cartao_credito
-            else -> R.string.pagamento_pix
-        })
-        AlertDialog.Builder(context)
-            .setTitle(R.string.anuncio_pagamento_indisponivel_titulo)
-            .setMessage(context.getString(R.string.anuncio_pagamento_indisponivel_mensagem, forma,
-                MascaraMoeda.formato(rascunho.total(precificacao))))
-            .setPositiveButton(R.string.anuncio_entendi, null)
-            .show()
+        salvar()
+        val pagamento = estado.pagamentoAnuncio
+        if (pagamento?.status?.let { it in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO") } == true) {
+            consultarPagamento(pagamento.id)
+        } else {
+            pagarAnuncio(rascunho)
+        }
     }
 
     private fun salvar() {

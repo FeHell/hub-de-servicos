@@ -7,6 +7,7 @@ import br.com.hubdeservicos.controller.app.CredenciamentoController;
 import br.com.hubdeservicos.controller.app.CartoesAppController;
 import br.com.hubdeservicos.controller.app.NotificacoesAppController;
 import br.com.hubdeservicos.controller.app.ParametrosAnuncioAppController;
+import br.com.hubdeservicos.controller.app.PagamentoAnuncioAppController;
 import br.com.hubdeservicos.service.app.AutenticacaoAppService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -93,6 +94,8 @@ public class SegurancaWeb {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, ParametrosAnuncioAppController.ROTA + "/configuracao")
                         .authenticated()
+                        .requestMatchers(HttpMethod.POST, PagamentoAnuncioAppController.ROTA).authenticated()
+                        .requestMatchers(HttpMethod.GET, PagamentoAnuncioAppController.ROTA + "/{id}").authenticated()
                         .requestMatchers(HttpMethod.POST, CartoesAppController.ROTA).authenticated()
                         .requestMatchers(HttpMethod.DELETE, CartoesAppController.ROTA + "/{idCartao}").authenticated()
                         .requestMatchers(HttpMethod.PUT, NotificacoesAppController.ROTA + "/fcm",

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261213-pagamento-anuncio-cartao" author="hub">
+        <createTable tableName="pagamento_anuncio">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_usuario" type="UUID"><constraints nullable="false" references="usuario(id)" foreignKeyName="fk_pagamento_anuncio_usuario"/></column>
+            <column name="id_aplicacao" type="UUID"><constraints nullable="false" references="aplicacao(id)" foreignKeyName="fk_pagamento_anuncio_aplicacao"/></column>
+            <column name="idempotencia" type="UUID"><constraints nullable="false"/></column>
+            <column name="hash_requisicao" type="CHAR(64)"><constraints nullable="false"/></column>
+            <column name="ambiente" type="VARCHAR(8)"><constraints nullable="false"/></column>
+            <column name="status" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="valor_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="preco_push_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="preco_banner_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="id_customer_pagarme" type="VARCHAR(80)"><constraints nullable="false"/></column>
+            <column name="id_cartao_pagarme" type="VARCHAR(80)"><constraints nullable="false"/></column>
+            <column name="bandeira" type="VARCHAR(40)"><constraints nullable="false"/></column>
+            <column name="ultimos_quatro" type="VARCHAR(4)"><constraints nullable="false"/></column>
+            <column name="id_recebedor_plataforma" type="VARCHAR(80)"><constraints nullable="false"/></column>
+            <column name="id_pedido_pagarme" type="VARCHAR(80)"/>
+            <column name="status_pedido_pagarme" type="VARCHAR(40)"/>
+            <column name="dados_anuncio" type="JSONB"><constraints nullable="false"/></column>
+            <column name="mensagem" type="VARCHAR(200)"/>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="atualizado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="pagamento_anuncio" columnNames="id_usuario,id_aplicacao,idempotencia" constraintName="uk_pagamento_anuncio_idempotencia"/>
+        <createIndex tableName="pagamento_anuncio" indexName="ix_pagamento_anuncio_usuario_criado">
+            <column name="id_usuario"/>
+            <column name="criado_em" descending="true"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="20261213-pagamento-anuncio-hash-varchar" author="hub">
+        <modifyDataType tableName="pagamento_anuncio" columnName="hash_requisicao" newDataType="VARCHAR(64)"/>
+    </changeSet>
+</databaseChangeLog>

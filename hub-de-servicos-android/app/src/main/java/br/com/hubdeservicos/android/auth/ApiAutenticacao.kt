@@ -5,6 +5,7 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.net.HttpURLConnection
 import java.net.URLEncoder
+import java.time.LocalDateTime
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -56,8 +57,60 @@ data class ConfiguracaoAnuncio(
     }
 }
 
+data class PedidoPagamentoAnuncio(
+    val idempotencia: String,
+    val vagas: Set<String>,
+    val vagasPersonalizadas: List<String>,
+    val push: Boolean,
+    val datasPush: List<LocalDateTime>,
+    val banner: Boolean,
+    val periodosBanner: Int,
+    val inicioBanner: LocalDateTime?,
+    val cartaoId: String,
+    val enderecoCobranca: EnderecoCobranca
+)
+
+data class EnderecoCobranca(
+    val cep: String = "",
+    val logradouro: String = "",
+    val numero: String = "",
+    val complemento: String = "",
+    val bairro: String = "",
+    val cidade: String = "",
+    val uf: String = ""
+) {
+    fun valido(): Boolean = cep.filter(Char::isDigit).length == 8 &&
+        logradouro.isNotBlank() && logradouro.length <= 100 &&
+        numero.isNotBlank() && numero.length <= 20 && complemento.length <= 128 &&
+        bairro.isNotBlank() && bairro.length <= 80 && cidade.isNotBlank() && cidade.length <= 64 &&
+        uf.matches(Regex("[A-Z]{2}"))
+}
+
+data class PagamentoAnuncioResultado(
+    val id: String,
+    val status: String,
+    val totalCentavos: Long,
+    val moeda: String,
+    val bandeira: String,
+    val ultimosQuatro: String,
+    val mensagem: String
+) {
+    companion object {
+        fun de(json: JSONObject): PagamentoAnuncioResultado {
+            val id = json.getString("id")
+            val status = json.getString("status")
+            require(id.isNotBlank() && status.isNotBlank())
+            return PagamentoAnuncioResultado(id, status, json.getLong("totalCentavos"),
+                json.optString("moeda", "BRL"), json.optString("bandeira", "Cartão"),
+                json.optString("ultimosQuatro", ""), json.optString("mensagem", ""))
+        }
+    }
+}
+
 interface AnuncioApi {
     fun consultarConfiguracaoAnuncio(acesso: String): ConfiguracaoAnuncio
+    fun pagarAnuncio(acesso: String, pedido: PedidoPagamentoAnuncio): PagamentoAnuncioResultado
+    fun consultarPagamentoAnuncio(acesso: String, id: String): PagamentoAnuncioResultado
 }
 
 class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi, NotificacoesApi, AnuncioApi {
@@ -113,6 +166,36 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
             resposta.getInt("horasPorPeriodoBanner"),
             resposta.getInt("maximoPeriodosBanner")
         )
+    }
+
+    override fun pagarAnuncio(acesso: String, pedido: PedidoPagamentoAnuncio): PagamentoAnuncioResultado {
+        val datas = JSONArray().apply { pedido.datasPush.forEach { put(it.toString()) } }
+        val corpo = JSONObject()
+            .put("idempotencia", pedido.idempotencia)
+            .put("vagas", JSONArray(pedido.vagas.sorted()))
+            .put("vagasPersonalizadas", JSONArray(pedido.vagasPersonalizadas))
+            .put("push", pedido.push)
+            .put("datasPush", datas)
+            .put("banner", pedido.banner)
+            .put("periodosBanner", pedido.periodosBanner)
+            .put("inicioBanner", pedido.inicioBanner?.toString() ?: JSONObject.NULL)
+            .put("cartaoId", pedido.cartaoId)
+            .put("enderecoCobranca", JSONObject()
+                .put("cep", pedido.enderecoCobranca.cep.filter(Char::isDigit))
+                .put("logradouro", pedido.enderecoCobranca.logradouro.trim())
+                .put("numero", pedido.enderecoCobranca.numero.trim())
+                .put("complemento", pedido.enderecoCobranca.complemento.trim())
+                .put("bairro", pedido.enderecoCobranca.bairro.trim())
+                .put("cidade", pedido.enderecoCobranca.cidade.trim())
+                .put("uf", pedido.enderecoCobranca.uf.trim().uppercase()))
+        return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos", corpo,
+            acesso, perfil = true))
+    }
+
+    override fun consultarPagamentoAnuncio(acesso: String, id: String): PagamentoAnuncioResultado {
+        require(id.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
+        return PagamentoAnuncioResultado.de(requisicao("GET", "/anuncios/pagamentos/$id",
+            acesso = acesso, perfil = true))
     }
 
     override fun consultarCadastro(acesso: String) =
@@ -243,8 +326,12 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
         cabecalhos: Map<String, String> = emptyMap()
     ): String {
         val url = base ?: throw IllegalStateException("Origem da API ausente")
-        val tempoLeituraMs = if (metodo == "POST" && rota.startsWith("/credenciamentos/") &&
-            (rota.endsWith("/recebedor") || rota.endsWith("/recebedor/consulta") || rota.endsWith("/recebedor/reenvio"))) 25_000 else 8_000
+        val tempoLeituraMs = when {
+            metodo == "POST" && rota.startsWith("/credenciamentos/") &&
+                (rota.endsWith("/recebedor") || rota.endsWith("/recebedor/consulta") || rota.endsWith("/recebedor/reenvio")) -> 25_000
+            rota.startsWith("/anuncios/pagamentos") -> 30_000
+            else -> 8_000
+        }
         return comConexaoHttp(url + (if (perfil) "" else "/autenticacao") + rota, tempoLeituraMs) { conexao ->
             conexao.requestMethod = metodo
             conexao.setRequestProperty("Accept", "application/json, application/problem+json")
@@ -270,9 +357,10 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
                         List(lista.length()) { indice -> lista.optString(indice) }
                     }.orEmpty() else emptyList()
                 throw FalhaApi(status, !perfil && detalhe?.contains("72 bytes", ignoreCase = true) == true,
-                    detalhe.takeIf { perfil && (status in setOf(400, 409, 410, 422, 429, 502)
+                    detalhe.takeIf { perfil && (status in setOf(400, 409, 410, 422, 429, 502, 503)
                         || rota.startsWith("/credenciamentos/") && status in setOf(403, 503)
-                        || rota.startsWith("/cartoes") && status in setOf(403, 503)) }, campos,
+                        || rota.startsWith("/cartoes") && status in setOf(403, 503)
+                        || rota.startsWith("/anuncios/pagamentos")) }, campos,
                     problema?.optJSONObject("completude")?.let(CompletudeCredenciamento::de),
                     problema?.optString("codigo")?.takeIf { it.isNotBlank() },
                     problema?.optBoolean("aprovado") == true)

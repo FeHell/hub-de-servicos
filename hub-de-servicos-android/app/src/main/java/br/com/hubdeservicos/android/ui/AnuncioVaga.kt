@@ -2,12 +2,12 @@ package br.com.hubdeservicos.android.ui
 
 import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
+import br.com.hubdeservicos.android.auth.EnderecoCobranca
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
-enum class FormaPagamentoAnuncio { CARTAO_CREDITO, PIX }
-
-// Rascunho local do anúncio de vaga. Nada aqui é enviado ao backend nesta versão.
+// Rascunho do anúncio que será enviado junto ao pagamento. A chave permanece estável
+// enquanto o app recupera uma tentativa cujo resultado ainda não foi confirmado.
 data class RascunhoAnuncio(
     val vagas: Set<String> = emptySet(),
     val vagasPersonalizadas: List<String> = emptyList(),
@@ -16,8 +16,9 @@ data class RascunhoAnuncio(
     val banner: Boolean = false,
     val periodosBanner: Int = 1,
     val inicioBanner: LocalDateTime? = null,
-    val pagamento: FormaPagamentoAnuncio? = null,
-    val cartaoId: String? = null
+    val enderecoCobranca: EnderecoCobranca = EnderecoCobranca(),
+    val cartaoId: String? = null,
+    val idempotenciaPagamento: String? = null
 ) {
     internal fun total(configuracao: ConfiguracaoAnuncio): BigDecimal =
         PrecificacaoAnuncio.total(configuracao, push, datasPush.size, banner, periodosBanner)
@@ -26,8 +27,8 @@ data class RascunhoAnuncio(
         (push || banner) &&
             (!push || datasPush.isNotEmpty()) &&
             (!banner || inicioBanner != null) &&
-            pagamento != null &&
-            (pagamento != FormaPagamentoAnuncio.CARTAO_CREDITO || cartaoId != null)
+            enderecoCobranca.valido() &&
+            cartaoId != null
 }
 
 internal val VAGAS_SUGERIDAS_ANUNCIO = listOf(

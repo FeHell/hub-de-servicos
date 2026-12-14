@@ -1,0 +1,490 @@
+package br.com.hubdeservicos.service.app;
+
+import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
+import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
+import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.EnderecoCobranca;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme.ContaVO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriUtils;
+
+@Component
+public class ClientePedidosPagarme {
+    private static final String ORIGEM = ClienteCartoesPagarme.ORIGEM;
+    private static final int LIMITE_DIAGNOSTICO = 240;
+    private static final Pattern NUMERO_SENSIVEL = Pattern.compile("(?<!\\d)(?:\\d[ .-]?){9,19}(?!\\d)");
+    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+    private static final Pattern IDENTIFICADOR_PAGARME = Pattern.compile("(?i)\\b(?:cus|card|token|or)_[A-Za-z0-9_-]{8,}\\b");
+    private static final Pattern CHAVE_PAGARME = Pattern.compile("(?i)\\b(?:sk|pk)_(?:test_)?[A-Za-z0-9_-]+\\b");
+    private static final Pattern CARTAO_ID = Pattern.compile("card_[A-Za-z0-9_-]{1,74}");
+    private final RestClient cliente;
+    private final ObjectMapper json;
+
+    @Autowired
+    public ClientePedidosPagarme(ObjectMapper json) {
+        this(criarCliente(), json);
+    }
+
+    private static RestClient criarCliente() {
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
+                .followRedirects(HttpClient.Redirect.NEVER).build();
+        var factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(Duration.ofSeconds(30));
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    ClientePedidosPagarme(RestClient cliente, ObjectMapper json) {
+        this.cliente = cliente;
+        this.json = json;
+    }
+
+    public void atualizarDadosCustomer(ContaVO conta, String idCustomer, String idCartao, UsuarioEntity usuario) {
+        validarCustomer(idCustomer);
+        if (idCartao == null || !CARTAO_ID.matcher(idCartao).matches()) {
+            throw new FalhaPagarme(422, "O cartão selecionado não pode completar os dados do cliente.");
+        }
+        String nome = usuario.getNome() == null ? "" : usuario.getNome().strip();
+        String email = usuario.getEmail() == null ? "" : usuario.getEmail().strip();
+        String telefone = usuario.getTelefone() == null ? "" : usuario.getTelefone().replaceAll("[^0-9]", "");
+        if (nome.isBlank() || nome.length() > 64 || email.isBlank() || email.length() > 64
+                || !telefone.matches("55[1-9][0-9](?:[2-5][0-9]{7}|9[0-9]{8})")) {
+            throw new FalhaPagarme(422, "O perfil precisa ter nome, e-mail e telefone válidos para o pagamento.");
+        }
+        JsonNode atual = parse(requisitar(conta, HttpMethod.GET, rotaCustomer(idCustomer), null, null));
+        ObjectNode corpo = json.createObjectNode();
+        for (String campo : List.of("code", "document", "document_type", "type", "gender", "address",
+                "birthdate", "metadata")) {
+            JsonNode valor = atual.get(campo);
+            if (valor != null && !valor.isNull()) corpo.set(campo, valor.deepCopy());
+        }
+        String documento = texto(atual, "document").strip();
+        String tipoDocumento = texto(atual, "document_type").strip();
+        String tipoCliente = texto(atual, "type").strip();
+        if (documento.isBlank()) {
+            documento = documentoTitularCartao(conta, idCustomer, idCartao);
+        }
+        String documentoNumerico = documento.replaceAll("[^0-9]", "");
+        if (documentoNumerico.matches("[0-9]{11}")) {
+            documento = documentoNumerico;
+            if (tipoDocumento.isBlank()) tipoDocumento = "CPF";
+            if (tipoCliente.isBlank()) tipoCliente = "individual";
+        } else if (documentoNumerico.matches("[0-9]{14}")) {
+            documento = documentoNumerico;
+            if (tipoDocumento.isBlank()) tipoDocumento = "CNPJ";
+            if (tipoCliente.isBlank()) tipoCliente = "company";
+        } else if (tipoDocumento.isBlank() || tipoCliente.isBlank()) {
+            throw new FalhaPagarme(422,
+                    "Não foi possível completar o documento do cliente para o pagamento.");
+        }
+        corpo.put("document", documento);
+        corpo.put("document_type", tipoDocumento);
+        corpo.put("type", tipoCliente);
+        corpo.put("name", nome);
+        corpo.put("email", email);
+        JsonNode telefonesAtuais = atual.path("phones");
+        ObjectNode telefones = telefonesAtuais.isObject()
+                ? (ObjectNode) telefonesAtuais.deepCopy() : json.createObjectNode();
+        String numero = telefone.substring(4);
+        telefones.set("mobile_phone", json.createObjectNode().put("country_code", "55")
+                .put("area_code", numero.substring(0, 2)).put("number", numero.substring(2)));
+        corpo.set("phones", telefones);
+        requisitar(conta, HttpMethod.PUT, rotaCustomer(idCustomer), corpo.toString(), null);
+    }
+
+    private String documentoTitularCartao(ContaVO conta, String idCustomer, String idCartao) {
+        Set<String> cursores = new HashSet<>();
+        String cursor = null;
+        do {
+            String rota = rotaCustomer(idCustomer) + "/cards?size=100";
+            if (cursor != null) {
+                rota += "&forward_cursor=" + UriUtils.encodeQueryParam(cursor, StandardCharsets.UTF_8);
+            }
+            JsonNode raiz = parse(requisitar(conta, HttpMethod.GET, rota, null, null));
+            JsonNode cartoes = raiz.isArray() ? raiz : raiz.path("data");
+            if (!cartoes.isArray()) {
+                throw new FalhaPagarme(502, "Pagar.me não retornou os cartões da carteira.");
+            }
+            for (JsonNode cartao : cartoes) {
+                if (!idCartao.equals(texto(cartao, "id"))) continue;
+                String documento = texto(cartao, "holder_document").replaceAll("[^0-9]", "");
+                if (documento.matches("[0-9]{11}|[0-9]{14}")) return documento;
+                throw new FalhaPagarme(422,
+                        "O cartão selecionado não tem documento do titular válido para o pagamento.");
+            }
+            JsonNode proximoCursor = raiz.path("paging").path("forward_cursor");
+            String proximo = proximoCursor.isTextual() ? proximoCursor.asText() : null;
+            if (proximo == null || proximo.isBlank()) break;
+            if (!cursores.add(proximo)) {
+                throw new FalhaPagarme(502, "Não foi possível percorrer os cartões da carteira Pagar.me.");
+            }
+            cursor = proximo;
+        } while (true);
+        throw new FalhaPagarme(422,
+                "O cartão selecionado não foi encontrado na carteira Pagar.me para completar o cliente.");
+    }
+
+    private JsonNode buscarCartao(ContaVO conta, String idCustomer, String idCartao) {
+        Set<String> cursores = new HashSet<>();
+        String cursor = null;
+        do {
+            String rota = rotaCustomer(idCustomer) + "/cards?size=100";
+            if (cursor != null) {
+                rota += "&forward_cursor=" + UriUtils.encodeQueryParam(cursor, StandardCharsets.UTF_8);
+            }
+            JsonNode raiz = parse(requisitar(conta, HttpMethod.GET, rota, null, null));
+            JsonNode cartoes = raiz.isArray() ? raiz : raiz.path("data");
+            if (!cartoes.isArray()) {
+                throw new FalhaPagarme(502, "Pagar.me não retornou os cartões da carteira.");
+            }
+            for (JsonNode cartao : cartoes) {
+                if (idCartao.equals(texto(cartao, "id"))) return cartao.deepCopy();
+            }
+            JsonNode proximoCursor = raiz.path("paging").path("forward_cursor");
+            String proximo = proximoCursor.isTextual() ? proximoCursor.asText() : null;
+            if (proximo == null || proximo.isBlank()) break;
+            if (!cursores.add(proximo)) {
+                throw new FalhaPagarme(502, "Não foi possível percorrer os cartões da carteira Pagar.me.");
+            }
+            cursor = proximo;
+        } while (true);
+        throw new FalhaPagarme(422, "O cartão selecionado não foi encontrado na carteira Pagar.me.");
+    }
+
+    public PedidoRemoto criarPedido(ContaVO conta, PagamentoAnuncioEntity pagamento) {
+        return pedido(requisitar(conta, HttpMethod.POST, "/orders", corpoPedido(pagamento),
+                pagamento.getIdempotencia().toString()));
+    }
+
+    public PedidoRemoto consultarPedido(ContaVO conta, String idPedido) {
+        if (idPedido == null || !idPedido.matches("or_[A-Za-z0-9_-]{8,74}")) {
+            throw new FalhaPagarme(502, "Identificador do pedido Pagar.me inválido.");
+        }
+        return pedido(requisitar(conta, HttpMethod.GET, "/orders/"
+                + UriUtils.encodePathSegment(idPedido, StandardCharsets.UTF_8), null, null));
+    }
+
+    public void atualizarEnderecoCobranca(ContaVO conta, String idCustomer, String idCartao,
+            EnderecoCobranca endereco) {
+        validarCustomer(idCustomer);
+        if (idCartao == null || !CARTAO_ID.matcher(idCartao).matches() || endereco == null) {
+            throw new FalhaPagarme(422, "Informe o cartão e o endereço de cobrança.");
+        }
+        JsonNode cartao = buscarCartao(conta, idCustomer, idCartao);
+        if (mesmoEndereco(cartao.path("billing_address"), endereco)) return;
+        int mes = cartao.path("exp_month").asInt(0);
+        int ano = cartao.path("exp_year").asInt(0);
+        if (mes < 1 || mes > 12 || ano < 1) {
+            throw new FalhaPagarme(422, "Não foi possível atualizar os dados de cobrança deste cartão.");
+        }
+        String nomeTitular = texto(cartao, "holder_name").strip();
+        if (nomeTitular.isBlank() || nomeTitular.length() > 64) {
+            throw new FalhaPagarme(422, "O cartão não tem um nome de titular válido para atualizar a cobrança.");
+        }
+
+        ObjectNode corpoEndereco = json.createObjectNode();
+        corpoEndereco.put("line_1", endereco.numero().strip() + ", " + endereco.logradouro().strip()
+                + ", " + endereco.bairro().strip());
+        if (endereco.complemento() != null && !endereco.complemento().isBlank()) {
+            corpoEndereco.put("line_2", endereco.complemento().strip());
+        }
+        corpoEndereco.put("zip_code", endereco.cep());
+        corpoEndereco.put("city", endereco.cidade().strip());
+        corpoEndereco.put("state", endereco.uf());
+        corpoEndereco.put("country", "BR");
+        JsonNode criado = parse(requisitar(conta, HttpMethod.POST,
+                rotaCustomer(idCustomer) + "/addresses", corpoEndereco.toString(), null));
+        String idEndereco = texto(criado, "id");
+        if (!idEndereco.matches("addr_[A-Za-z0-9_-]{1,74}")) {
+            throw new FalhaPagarme(502, "Pagar.me não retornou o endereço de cobrança.");
+        }
+
+        ObjectNode corpoCartao = json.createObjectNode();
+        corpoCartao.put("holder_name", nomeTitular);
+        corpoCartao.put("exp_month", mes);
+        corpoCartao.put("exp_year", ano);
+        corpoCartao.put("billing_address_id", idEndereco);
+        requisitar(conta, HttpMethod.PUT, rotaCustomer(idCustomer) + "/cards/"
+                + UriUtils.encodePathSegment(idCartao, StandardCharsets.UTF_8), corpoCartao.toString(), null);
+    }
+
+    private static boolean mesmoEndereco(JsonNode atual, EnderecoCobranca esperado) {
+        if (!atual.isObject()) return false;
+        return texto(atual, "line_1").strip().equalsIgnoreCase(esperado.numero().strip() + ", "
+                + esperado.logradouro().strip() + ", " + esperado.bairro().strip())
+                && texto(atual, "zip_code").replaceAll("[^0-9]", "").equals(esperado.cep())
+                && texto(atual, "city").strip().equalsIgnoreCase(esperado.cidade().strip())
+                && texto(atual, "state").strip().equalsIgnoreCase(esperado.uf())
+                && texto(atual, "country").strip().equalsIgnoreCase("BR")
+                && texto(atual, "line_2").strip().equalsIgnoreCase(
+                        esperado.complemento() == null ? "" : esperado.complemento().strip());
+    }
+
+    private String corpoPedido(PagamentoAnuncioEntity pagamento) {
+        Map<String, Object> cartao = new LinkedHashMap<>();
+        cartao.put("card_id", pagamento.getIdCartaoPagarme());
+        cartao.put("installments", 1);
+        cartao.put("operation_type", "auth_and_capture");
+        cartao.put("statement_descriptor", "CONECTA CHEFF");
+
+        Map<String, Object> opcoesSplit = Map.of("charge_processing_fee", true,
+                "charge_remainder_fee", true, "liable", true);
+        Map<String, Object> regraSplit = new LinkedHashMap<>();
+        regraSplit.put("amount", 100);
+        regraSplit.put("type", "percentage");
+        regraSplit.put("recipient_id", pagamento.getIdRecebedorPlataforma());
+        regraSplit.put("options", opcoesSplit);
+
+        Map<String, Object> pagamentoCartao = new LinkedHashMap<>();
+        pagamentoCartao.put("payment_method", "credit_card");
+        pagamentoCartao.put("credit_card", cartao);
+        pagamentoCartao.put("split", List.of(regraSplit));
+
+        Map<String, Object> item = Map.of("amount", Math.toIntExact(pagamento.getValorCentavos()),
+                "description", "Divulgação no Conecta Cheff", "quantity", 1,
+                "code", pagamento.getId().toString());
+        Map<String, Object> pedido = new LinkedHashMap<>();
+        pedido.put("code", "hub-anuncio-" + pagamento.getId());
+        pedido.put("customer_id", pagamento.getIdCustomerPagarme());
+        pedido.put("items", List.of(item));
+        pedido.put("payments", List.of(pagamentoCartao));
+        pedido.put("closed", true);
+        pedido.put("metadata", Map.of("origem", "ANUNCIO_APP", "pagamento_id", pagamento.getId().toString()));
+        try {
+            return json.writeValueAsString(pedido);
+        } catch (Exception erro) {
+            throw new FalhaPagarme(500, "Não foi possível preparar o pedido de pagamento.");
+        }
+    }
+
+    private PedidoRemoto pedido(String corpo) {
+        try {
+            JsonNode resposta = json.readTree(corpo == null ? "{}" : corpo);
+            String id = texto(resposta, "id");
+            String status = texto(resposta, "status");
+            if (!id.matches("or_[A-Za-z0-9_-]{8,74}") || status.isBlank()) {
+                throw new FalhaPagarme(502, "Pagar.me não retornou o status do pedido.");
+            }
+            return new PedidoRemoto(id, status, detalheProvedor(resposta, true).texto());
+        } catch (FalhaPagarme erro) {
+            throw erro;
+        } catch (Exception erro) {
+            throw new FalhaPagarme(502, "Não foi possível interpretar o resultado do pagamento.");
+        }
+    }
+
+    private String requisitar(ContaVO conta, HttpMethod metodo, String rota, String corpo, String idempotencia) {
+        try {
+            var requisicao = cliente.method(metodo).uri(ORIGEM + rota)
+                    .headers(conta::aplicarAutenticacao).accept(MediaType.APPLICATION_JSON);
+            if (idempotencia != null) requisicao.header("Idempotency-Key", idempotencia);
+            if (corpo != null) requisicao.contentType(MediaType.APPLICATION_JSON);
+            if (corpo == null) {
+                return requisicao.exchange((request, response) -> lerResposta(response));
+            }
+            return requisicao.body(corpo).exchange((request, response) -> lerResposta(response));
+        } catch (FalhaPagarme erro) {
+            throw erro.comOperacao(metodo.name() + " " + rota);
+        } catch (Exception erro) {
+            throw new FalhaPagarme(0, "Falha de comunicação com Pagar.me.", null,
+                    "A conexão não recebeu uma resposta confirmável.", null, erro)
+                    .comOperacao(metodo.name() + " " + rota);
+        }
+    }
+
+    private String lerResposta(org.springframework.http.client.ClientHttpResponse response)
+            throws java.io.IOException {
+        byte[] bytes = response.getBody().readAllBytes();
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            String corpo = new String(bytes, StandardCharsets.UTF_8);
+            JsonNode raiz;
+            try {
+                raiz = json.readTree(corpo);
+            } catch (Exception erro) {
+                raiz = json.createObjectNode();
+            }
+            DiagnosticoProvedor diagnostico = detalheProvedor(raiz, false);
+            if (diagnostico.texto().isBlank()) {
+                diagnostico = new DiagnosticoProvedor(diagnostico.codigo(),
+                        "O provedor não incluiu uma descrição legível para o erro.");
+            }
+            throw new FalhaPagarme(response.getStatusCode().value(), "Resposta HTTP de erro do Pagar.me.",
+                    diagnostico.codigo(), diagnostico.texto(), null, null);
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private DiagnosticoProvedor detalheProvedor(JsonNode raiz, boolean incluirTransacao) {
+        String codigo = primeiroTexto(raiz, "code", "error_code", "type");
+        List<String> mensagens = new ArrayList<>();
+        adicionarTexto(mensagens, raiz.path("message"));
+        adicionarTexto(mensagens, raiz.path("detail"));
+        coletarErros(raiz.path("errors"), mensagens);
+        if (incluirTransacao) {
+            JsonNode charges = raiz.path("charges");
+            if (charges.isArray()) {
+                for (JsonNode charge : charges) {
+                    JsonNode transacao = charge.path("last_transaction");
+                    adicionarTexto(mensagens, transacao.path("acquirer_message"));
+                    adicionarTexto(mensagens, transacao.path("gateway_response").path("code"));
+                    coletarErros(transacao.path("gateway_response").path("errors"), mensagens);
+                    if (mensagens.size() >= 4) break;
+                }
+            }
+        }
+        String texto = mensagens.stream().map(ClientePedidosPagarme::sanitizar)
+                .filter(valor -> !valor.isBlank()).distinct().limit(3)
+                .collect(java.util.stream.Collectors.joining("; "));
+        return new DiagnosticoProvedor(sanitizarCodigo(codigo), limitar(texto));
+    }
+
+    private static void coletarErros(JsonNode erros, List<String> destino) {
+        if (erros == null || erros.isMissingNode() || erros.isNull() || destino.size() >= 4) return;
+        if (erros.isArray()) {
+            for (JsonNode erro : erros) {
+                if (erro.isObject()) {
+                    adicionarTexto(destino, erro.path("message"));
+                    adicionarTexto(destino, erro.path("detail"));
+                    if (destino.size() < 4) coletarErros(erro.path("errors"), destino);
+                } else adicionarTexto(destino, erro);
+                if (destino.size() >= 4) break;
+            }
+        } else if (erros.isObject()) {
+            erros.fields().forEachRemaining(entrada -> {
+                if (destino.size() < 4) coletarErros(entrada.getValue(), destino);
+            });
+        } else adicionarTexto(destino, erros);
+    }
+
+    private static void adicionarTexto(List<String> destino, JsonNode valor) {
+        if (valor != null && valor.isTextual() && !valor.asText().isBlank() && destino.size() < 4) {
+            destino.add(valor.asText());
+        }
+    }
+
+    private static String primeiroTexto(JsonNode objeto, String... campos) {
+        for (String campo : campos) {
+            JsonNode valor = objeto.path(campo);
+            if (valor.isTextual() && !valor.asText().isBlank()) return valor.asText();
+        }
+        return "";
+    }
+
+    private static String sanitizarCodigo(String valor) {
+        if (valor == null) return "";
+        String limpo = valor.replaceAll("[^A-Za-z0-9_.-]", "");
+        return limpo.substring(0, Math.min(limpo.length(), 60));
+    }
+
+    private static String sanitizar(String valor) {
+        if (valor == null) return "";
+        String limpo = valor.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s{2,}", " ").trim();
+        limpo = CHAVE_PAGARME.matcher(limpo).replaceAll("[chave removida]");
+        limpo = IDENTIFICADOR_PAGARME.matcher(limpo).replaceAll("[identificador removido]");
+        limpo = EMAIL.matcher(limpo).replaceAll("[e-mail removido]");
+        limpo = NUMERO_SENSIVEL.matcher(limpo).replaceAll("[número removido]");
+        limpo = limpo.replaceAll("(?i)(cvv|cvc|security[_ ]code)\\s*[:=]\\s*['\\\"]?\\d{3,4}", "$1=[removido]");
+        return limitar(limpo);
+    }
+
+    private static String limitar(String valor) {
+        if (valor == null || valor.isBlank()) return "";
+        String limpo = valor.trim();
+        return limpo.length() <= LIMITE_DIAGNOSTICO ? limpo : limpo.substring(0, LIMITE_DIAGNOSTICO);
+    }
+
+    private JsonNode parse(String corpo) {
+        try {
+            return json.readTree(corpo == null ? "{}" : corpo);
+        } catch (Exception erro) {
+            throw new FalhaPagarme(502, "Não foi possível ler os dados da carteira Pagar.me.");
+        }
+    }
+
+    private static String texto(JsonNode objeto, String campo) {
+        JsonNode valor = objeto.get(campo);
+        return valor == null || valor.isNull() ? "" : valor.asText();
+    }
+
+    private static String rotaCustomer(String idCustomer) {
+        return "/customers/" + UriUtils.encodePathSegment(idCustomer, StandardCharsets.UTF_8);
+    }
+
+    private static void validarCustomer(String idCustomer) {
+        if (idCustomer == null || !idCustomer.matches("cus_[A-Za-z0-9_-]{1,76}")) {
+            throw new FalhaPagarme(502, "Identificador da carteira Pagar.me inválido.");
+        }
+    }
+
+    public record PedidoRemoto(String id, String status, String diagnostico) {
+    }
+
+    private record DiagnosticoProvedor(String codigo, String texto) {
+    }
+
+    public static final class FalhaPagarme extends RuntimeException {
+        private final int statusHttp;
+        private final String codigo;
+        private final String diagnostico;
+        private String operacao;
+
+        public FalhaPagarme(int statusHttp, String mensagem) {
+            this(statusHttp, mensagem, null, mensagem, null, null);
+        }
+
+        private FalhaPagarme(int statusHttp, String mensagem, String codigo, String diagnostico,
+                String operacao, Throwable causa) {
+            super(mensagem, causa);
+            this.statusHttp = statusHttp;
+            this.codigo = codigo;
+            this.diagnostico = limitar(diagnostico);
+            this.operacao = operacao;
+        }
+
+        private FalhaPagarme comOperacao(String valor) {
+            if (operacao == null) operacao = valor;
+            return this;
+        }
+
+        public int getStatusHttp() {
+            return statusHttp;
+        }
+
+        public String getCodigo() {
+            return codigo;
+        }
+
+        public String getOperacao() {
+            return operacao;
+        }
+
+        public String getDiagnosticoSeguro() {
+            StringBuilder resposta = new StringBuilder(statusHttp > 0
+                    ? "Pagar.me respondeu HTTP " + statusHttp + "."
+                    : "Não foi possível confirmar a resposta do Pagar.me.");
+            if (codigo != null && !codigo.isBlank()) resposta.append(" Código: ").append(codigo).append(".");
+            if (diagnostico != null && !diagnostico.isBlank()) resposta.append(" Detalhe: ").append(diagnostico);
+            else if (statusHttp == 0 && getCause() != null) {
+                resposta.append(" Causa técnica: ").append(getCause().getClass().getSimpleName()).append(".");
+            }
+            return limitar(sanitizar(resposta.toString()));
+        }
+    }
+}

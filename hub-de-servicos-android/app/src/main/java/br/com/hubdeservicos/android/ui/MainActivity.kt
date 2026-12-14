@@ -236,7 +236,8 @@ class MainActivity : Activity() {
                         model::recarregarConfiguracaoAnuncio), 22)
                 } else {
                     conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
-                        model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio), 22)
+                        model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio,
+                        model::consultarCep, model::pagarAnuncio, model::consultarPagamentoAnuncio), 22)
                 }
             }
             Tela.LOCALIZACAO_VAGA -> {
@@ -245,6 +246,12 @@ class MainActivity : Activity() {
                     model::salvarLocalizacaoVaga)
                 telaLocalizacao = mapa
                 conteudo.adicionar(mapa, 22)
+            }
+            Tela.CELEBRACAO_PAGAMENTO -> {
+                conteudo.adicionar(marca(true))
+                conteudo.adicionar(CelebracaoPagamentoView(this,
+                    requireNotNull(estado.pagamentoAnuncio) { "A celebração exige pagamento confirmado." },
+                    model::fecharCelebracaoPagamento), 22)
             }
         }
         if (mudouTela) animarEntrada(animar)
