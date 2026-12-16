@@ -2,7 +2,7 @@ package br.com.hubdeservicos.android.ui
 
 import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
-import br.com.hubdeservicos.android.auth.EnderecoCobranca
+import br.com.hubdeservicos.android.auth.FormaPagamentoAnuncio
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -16,19 +16,24 @@ data class RascunhoAnuncio(
     val banner: Boolean = false,
     val periodosBanner: Int = 1,
     val inicioBanner: LocalDateTime? = null,
-    val enderecoCobranca: EnderecoCobranca = EnderecoCobranca(),
     val cartaoId: String? = null,
+    val formaPagamento: FormaPagamentoAnuncio = FormaPagamentoAnuncio.CARTAO_CREDITO,
     val idempotenciaPagamento: String? = null
 ) {
     internal fun total(configuracao: ConfiguracaoAnuncio): BigDecimal =
         PrecificacaoAnuncio.total(configuracao, push, datasPush.size, banner, periodosBanner)
 
-    internal fun podeContinuar(): Boolean =
+    internal fun podeContinuar(documentoPagador: String? = null): Boolean =
         (push || banner) &&
             (!push || datasPush.isNotEmpty()) &&
             (!banner || inicioBanner != null) &&
-            enderecoCobranca.valido() &&
-            cartaoId != null
+            when (formaPagamento) {
+                FormaPagamentoAnuncio.CARTAO_CREDITO -> cartaoId != null
+                FormaPagamentoAnuncio.PIX -> {
+                    val documento = documentoPagador.orEmpty().filter(Char::isDigit)
+                    documento.length <= 14 && documentoCredenciamentoValido(documento)
+                }
+            }
 }
 
 internal val VAGAS_SUGERIDAS_ANUNCIO = listOf(

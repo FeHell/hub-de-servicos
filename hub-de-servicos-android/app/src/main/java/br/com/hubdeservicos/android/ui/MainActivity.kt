@@ -226,7 +226,7 @@ class MainActivity : Activity() {
             }
             Tela.PERFIL -> {
                 conteudo.adicionar(marca(true))
-                conteudo.adicionar(CadastroView(this, estado, model), 22)
+                conteudo.adicionar(CadastroView(this, estado, model, model::consultarCep), 22)
             }
             Tela.ENCONTRAR_TRABALHADOR -> {
                 conteudo.adicionar(marca(true))
@@ -237,7 +237,8 @@ class MainActivity : Activity() {
                 } else {
                     conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
                         model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio,
-                        model::consultarCep, model::pagarAnuncio, model::consultarPagamentoAnuncio), 22)
+                        model::abrirPerfilParaPagamento, model::pagarAnuncio,
+                        model::consultarPagamentoAnuncio, model::alterarFormaPagamentoAnuncio), 22)
                 }
             }
             Tela.LOCALIZACAO_VAGA -> {

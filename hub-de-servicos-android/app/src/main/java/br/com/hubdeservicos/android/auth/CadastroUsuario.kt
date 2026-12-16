@@ -10,8 +10,15 @@ data class CadastroUsuario(
     val papeis: Set<PapelUsuario>,
     val remuneracao: Remuneracao,
     val municipio: Municipio?,
-    val localizacaoVaga: LocalizacaoVaga? = null
+    val localizacaoVaga: LocalizacaoVaga? = null,
+    val enderecoCobranca: EnderecoCobranca? = null,
+    val documentoPagador: String? = null
 ) {
+    override fun toString(): String = "CadastroUsuario[nome=$nome, telefone=$telefone, pendencias=$pendencias, " +
+        "papeis=$papeis, remuneracao=$remuneracao, municipio=$municipio, localizacaoVaga=$localizacaoVaga, " +
+        "enderecoCobranca=${if (enderecoCobranca == null) "ausente" else "informado"}, " +
+        "documentoPagador=${if (documentoPagador == null) "ausente" else "[REDACTED]"}]"
+
     companion object {
         internal fun de(json: JSONObject): CadastroUsuario {
             val pendencias = json.getJSONArray("pendencias")
@@ -30,7 +37,9 @@ data class CadastroUsuario(
                 },
                 json.optJSONObject("localizacaoVaga")?.let {
                     LocalizacaoVaga.de(it)
-                }
+                },
+                json.optJSONObject("enderecoCobranca")?.let(EnderecoCobranca::de),
+                json.optString("documentoPagador").takeUnless { json.isNull("documentoPagador") || it.isBlank() }
             )
         }
     }

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="1-usuario-endereco-cobranca" author="sistema">
+        <addColumn tableName="usuario">
+            <column name="endereco_cobranca_cep" type="VARCHAR(8)"/>
+            <column name="endereco_cobranca_logradouro" type="VARCHAR(100)"/>
+            <column name="endereco_cobranca_numero" type="VARCHAR(20)"/>
+            <column name="endereco_cobranca_complemento" type="VARCHAR(128)"/>
+            <column name="endereco_cobranca_bairro" type="VARCHAR(80)"/>
+            <column name="endereco_cobranca_cidade" type="VARCHAR(64)"/>
+            <column name="endereco_cobranca_uf" type="VARCHAR(2)"/>
+        </addColumn>
+        <sql>
+            ALTER TABLE usuario ADD CONSTRAINT ck_usuario_endereco_cobranca CHECK (
+                (endereco_cobranca_cep IS NULL
+                    AND endereco_cobranca_logradouro IS NULL
+                    AND endereco_cobranca_numero IS NULL
+                    AND endereco_cobranca_complemento IS NULL
+                    AND endereco_cobranca_bairro IS NULL
+                    AND endereco_cobranca_cidade IS NULL
+                    AND endereco_cobranca_uf IS NULL)
+                OR (
+                    endereco_cobranca_cep ~ '^[0-9]{8}$'
+                    AND endereco_cobranca_logradouro IS NOT NULL
+                    AND length(btrim(endereco_cobranca_logradouro)) &gt; 0
+                    AND endereco_cobranca_numero IS NOT NULL
+                    AND length(btrim(endereco_cobranca_numero)) &gt; 0
+                    AND endereco_cobranca_bairro IS NOT NULL
+                    AND length(btrim(endereco_cobranca_bairro)) &gt; 0
+                    AND endereco_cobranca_cidade IS NOT NULL
+                    AND length(btrim(endereco_cobranca_cidade)) &gt; 0
+                    AND endereco_cobranca_uf ~ '^[A-Z]{2}$'
+                )
+            );
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+                DO $$ BEGIN
+                    IF EXISTS (SELECT 1 FROM usuario WHERE endereco_cobranca_cep IS NOT NULL) THEN
+                        RAISE EXCEPTION 'Exporte e preserve os endereços de cobrança antes de reverter.';
+                    END IF;
+                END $$;
+            </sql>
+            <sql>ALTER TABLE usuario DROP CONSTRAINT ck_usuario_endereco_cobranca;</sql>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_uf"/>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_cidade"/>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_bairro"/>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_complemento"/>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_numero"/>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_logradouro"/>
+            <dropColumn tableName="usuario" columnName="endereco_cobranca_cep"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

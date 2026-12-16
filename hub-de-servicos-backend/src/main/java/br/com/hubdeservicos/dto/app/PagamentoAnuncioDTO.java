@@ -24,8 +24,7 @@ public final class PagamentoAnuncioDTO {
             @NotNull Boolean banner,
             @NotNull Integer periodosBanner,
             LocalDateTime inicioBanner,
-            @NotBlank @Pattern(regexp = "card_[A-Za-z0-9_-]{1,74}") String cartaoId,
-            @NotNull @Valid EnderecoCobranca enderecoCobranca) {
+            @NotBlank @Pattern(regexp = "card_[A-Za-z0-9_-]{1,74}") String cartaoId) {
     }
 
     public record EnderecoCobranca(

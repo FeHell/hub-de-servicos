@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import br.com.hubdeservicos.android.R
+import br.com.hubdeservicos.android.auth.FormaPagamentoAnuncio
 import br.com.hubdeservicos.android.auth.PagamentoAnuncioResultado
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -70,8 +71,13 @@ internal class CelebracaoPagamentoView(
 
         val valor = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))
             .format(BigDecimal.valueOf(pagamento.totalCentavos, 2))
-        adicionar(context.texto(context.getString(R.string.pagamento_sucesso_cartao,
-            pagamento.bandeira.ifBlank { "Cartão" }, pagamento.ultimosQuatro, valor), 15,
+        val comprovante = if (pagamento.formaPagamento == FormaPagamentoAnuncio.PIX) {
+            context.getString(R.string.pagamento_sucesso_pix, valor)
+        } else {
+            context.getString(R.string.pagamento_sucesso_cartao,
+                pagamento.bandeira.ifBlank { "Cartão" }, pagamento.ultimosQuatro, valor)
+        }
+        adicionar(context.texto(comprovante, 15,
             R.color.gastro_texto_suave).apply { gravity = Gravity.CENTER }, 16)
         adicionar(context.botaoCadastro(R.string.pagamento_sucesso_voltar, true, acao = voltar), 24)
     }

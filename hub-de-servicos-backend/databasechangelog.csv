@@ -1,0 +1,2 @@
+"ID","AUTHOR","FILENAME","DATEEXECUTED","ORDEREXECUTED","EXECTYPE","MD5SUM","DESCRIPTION","COMMENTS","TAG","LIQUIBASE","CONTEXTS","LABELS","DEPLOYMENT_ID"
+"20261215-cancelamento-pagamento-pix","hub","db/migration/anuncio/cancelamento-pagamento-pix.xml","2026-12-15T22:14:13.877","1","EXECUTED","9:3228b518bce45e026f715c381c1b2f68","sql",,"","4.31.1","()","","7383653112"

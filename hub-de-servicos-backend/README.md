@@ -206,9 +206,28 @@ O telefone é opcional e não requer confirmação por SMS. Quando informado, o 
 
 Os endpoints administrativos de criação e edição aceitam `telefone` opcional. Enviar texto vazio na edição remove o telefone. Os códigos `PLATAFORMA_EMPRESA` e `PLATAFORMA_TRABALHADOR` são concessões independentes no catálogo existente e não equivalem à aprovação documental.
 
+## Pagamento de divulgação por PIX
+
+A cobrança PIX exige o papel Empresa e usa a conta e o recebedor do ambiente global `DEV_MODE`. O backend recalcula o total a partir dos parâmetros de divulgação persistidos; valores enviados pelo app não definem o preço. A resposta fica somente em cache privado (`Cache-Control: no-store`).
+
+| Método e rota | Corpo | Resultado |
+| --- | --- | --- |
+| `PUT /api/v1/app/perfil` | `documentoPagador` opcional; vazio limpa, preenchido deve conter CPF/CNPJ numérico válido | Persiste o documento no cadastro `usuario` e devolve o valor em dígitos. |
+| `POST /api/v1/app/anuncios/pagamentos/pix` | `idempotencia`, `vagas`, `vagasPersonalizadas`, `push`, `datasPush`, `banner`, `periodosBanner` e `inicioBanner`; não recebe documento | Lê e valida o CPF/CNPJ do perfil autenticado, cria ou recupera a cobrança e devolve `id`, `status`, `totalCentavos`, `moeda`, `qrCode`, `qrCodeUrl`, `expiraEm`, `mensagem` e `atualizadoEm`. |
+| `GET /api/v1/app/anuncios/pagamentos/pix/{id}` | — | Consulta a cobrança do próprio usuário e da própria aplicação. Se ela ainda estiver aberta e já tiver pedido no Pagar.me, atualiza o status antes de responder. |
+| `POST /api/v1/app/anuncios/pagamentos/pix/{id}/cancelar` | — | Solicita o cancelamento do PIX aberto e confirma consultando diretamente `/charges/{charge_id}`; relê o pedido enquanto a cobrança ainda parecer aberta. Só autoriza a troca para cartão quando o provedor confirmar o encerramento. Se já tiver sido pago, responde `PAGO`; se o resultado ficar inconclusivo, mantém a cobrança aberta e bloqueia o cartão. |
+| `POST /api/v1/webhooks/pagar-me/pix` | Evento enviado pelo Pagar.me | Rota pública. O corpo é usado apenas para localizar a cobrança; o status é sempre confirmado por uma nova consulta ao pedido com a chave secreta. Retorna 204. Falhas transitórias do provedor retornam 503 para permitir a retentativa. |
+
+Os estados locais são `PROCESSANDO`, `PENDENTE`, `PAGO`, `RECUSADO`, `EXPIRADO`, `ESTORNADO`, `ERRO`, `CANCELADO` e `INDETERMINADO`. A cobrança fica aberta por uma hora. Um usuário não pode manter pagamentos PIX e cartão abertos ao mesmo tempo: as duas tentativas são verificadas sob bloqueio do registro de usuário antes de uma nova chamada de cobrança. Reutilizar a mesma idempotência com conteúdo diferente retorna 409.
+
+O CPF/CNPJ é persistido somente no cadastro do usuário (`usuario.documento_pagador`), não na tabela de cobranças; o dado não é registrado em log. A cobrança PIX busca o documento salvo no perfil e o envia à Pagar.me. O QR Code, o código copia e cola, a URL, a expiração e os identificadores de pedido, cobrança e transação ficam em `pagamento_anuncio_pix`. O split envia 100% ao `recipientMaster` do ambiente selecionado, como no cartão. O simulador PIX do Pagar.me não aceita split; a validação local usa o cliente mockado e a cobrança real deve ser conferida em DEV.
+
+O changeset `20261213-pagamento-anuncio-pix` cria a tabela, a restrição de status, a unicidade de idempotência por usuário/aplicação e os índices de consulta por usuário, pedido e cobrança.
+O changeset `20261215-usuario-documento-pagador` adiciona ao perfil o CPF/CNPJ opcional usado para montar o customer do PIX.
+
 ## Testes
 
-`mvn clean verify` compila, executa os testes que independem de PostgreSQL e gera o JAR executável em `target/`. Para executar as quatro suítes de integração, use uma instância de teste com o banco `hub_de_servicos` já migrado e exporte `DATABASE_USERNAME`, `DATABASE_PASSWORD` e `TESTE_DATABASE_URL` com a conexão JDBC da instância de teste:
+`mvn clean verify` compila, executa os testes que independem de PostgreSQL e gera o JAR executável em `target/`. Para executar as suítes de integração, use uma instância de teste com o banco `hub_de_servicos` já migrado e exporte `DATABASE_USERNAME`, `DATABASE_PASSWORD` e `TESTE_DATABASE_URL` com a conexão JDBC da instância de teste:
 
 ```sh
 TESTE_PERSISTENCIA_POSTGRES=true TESTE_AUTENTICACAO_POSTGRES=true \

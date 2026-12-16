@@ -1,0 +1,254 @@
+package br.com.hubdeservicos.service.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import br.com.hubdeservicos.dto.app.PagamentoPixDTO.Pedido;
+import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.EnderecoCobranca;
+import br.com.hubdeservicos.dto.autenticacao.UsuarioAutenticadoBean;
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ParametrosAnuncioBean;
+import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
+import br.com.hubdeservicos.entity.usuario.PapelUsuario;
+import br.com.hubdeservicos.entity.usuario.StatusUsuario;
+import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
+import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
+import br.com.hubdeservicos.service.administracao.PermissoesPlataformaService;
+import br.com.hubdeservicos.service.autenticacao.AutenticacaoService;
+import br.com.hubdeservicos.service.autenticacao.IdentidadeJwtVO;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService.Ambiente;
+import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService.StoneVO;
+import br.com.hubdeservicos.service.configuracao.ParametrosAnuncioService;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme.ContaVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.lang.reflect.Constructor;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+@ExtendWith(MockitoExtension.class)
+class PagamentoPixServiceTest {
+    private static final UUID USUARIO = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    private static final UUID APLICACAO = UUID.fromString("22222222-2222-4222-8222-222222222222");
+    private static final UUID IDEMPOTENCIA = UUID.fromString("33333333-3333-4333-8333-333333333333");
+    private static final Instant AGORA = Instant.parse("2026-12-13T12:00:00Z");
+    private static final Clock RELOGIO = Clock.fixed(AGORA, ZoneOffset.UTC);
+
+    @Mock private UsuarioRepository usuarios;
+    @Mock private PagamentoAnuncioPixPersistencia persistencia;
+    @Mock private ParametrosAnuncioService parametros;
+    @Mock private AmbienteServicosService ambientes;
+    @Mock private AutenticacaoPagarme autenticacaoPagarme;
+    @Mock private ClientePedidosPagarme clientePagarme;
+    @Mock private AutenticacaoService autenticacao;
+    @Mock private PermissoesPlataformaService permissoes;
+
+    private final ObjectMapper json = new ObjectMapper();
+    private PagamentoPixService servico;
+
+    @org.junit.jupiter.api.BeforeEach
+    void prepararServico() {
+        servico = new PagamentoPixService(usuarios, persistencia, parametros, ambientes,
+                autenticacaoPagarme, clientePagarme, autenticacao, permissoes, json, RELOGIO);
+    }
+
+    @Test
+    void geraQrCodeRecalculandoPrecoEPersistindoCobranca() {
+        IdentidadeJwtVO identidade = identidade();
+        autorizar();
+        when(persistencia.localizarPorIdempotencia(USUARIO, APLICACAO, IDEMPOTENCIA))
+                .thenReturn(Optional.empty());
+        when(persistencia.localizarAberto(USUARIO, APLICACAO)).thenReturn(Optional.empty());
+        when(ambientes.atual()).thenReturn(Ambiente.DEV);
+        var conta = conta();
+        when(autenticacaoPagarme.selecionarConta()).thenReturn(conta);
+        var usuario = usuario();
+        when(usuarios.findById(USUARIO)).thenReturn(Optional.of(usuario));
+        when(parametros.consultar()).thenReturn(new ParametrosAnuncioBean(
+                new BigDecimal("10.00"), new BigDecimal("5.00"), 10, 48));
+        var novo = pagamento(conta);
+        when(persistencia.registrar(any(PagamentoAnuncioPixEntity.class), any(Instant.class)))
+                .thenReturn(new PagamentoAnuncioPixPersistencia.Registro(novo, true));
+        when(clientePagarme.criarPedidoPix(eq(conta), eq(novo), eq(usuario), eq("32359813811"),
+                any(EnderecoCobranca.class), eq(3600)))
+                .thenReturn(new ClientePedidosPagarme.PedidoPixRemoto("or_12345678", "hub-pix-" + novo.getId(),
+                        "pending", "ch_12345678", "pending", "tran_12345678", "waiting_payment",
+                        "E12345678", "00020126580014BR.GOV.BCB.PIX", "https://api.pagar.me/pix/or_12345678",
+                        AGORA.plusSeconds(3600), ""));
+        when(persistencia.atualizarCriacao(any(), any(), any(), anyString(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+                    novo.registrarPix("or_12345678", "ch_12345678", "tran_12345678", "pending", "pending",
+                            "00020126580014BR.GOV.BCB.PIX", "https://api.pagar.me/pix/or_12345678",
+                            AGORA.plusSeconds(3600), "PENDENTE",
+                            "PIX gerado. Pague com o QR Code ou o código copia e cola.", AGORA);
+                    return novo;
+                });
+
+        var resposta = servico.gerar(identidade, pedido());
+
+        assertThat(resposta.id()).isEqualTo(novo.getId());
+        assertThat(resposta.status()).isEqualTo("PENDENTE");
+        assertThat(resposta.totalCentavos()).isEqualTo(1000);
+        assertThat(resposta.qrCode()).startsWith("000201");
+        assertThat(resposta.qrCodeUrl()).isEqualTo("https://api.pagar.me/pix/or_12345678");
+        assertThat(resposta.expiraEm()).isEqualTo(AGORA.plusSeconds(3600));
+        verify(persistencia).registrar(any(PagamentoAnuncioPixEntity.class), eq(AGORA));
+    }
+
+    @Test
+    void webhookReconsultaPedidoNoProvedorEAplicaPagamento() {
+        var pagamento = pagamentoPendente();
+        when(persistencia.localizarPorPedidoOuCobranca("or_12345678", null))
+                .thenReturn(Optional.of(pagamento));
+        when(ambientes.atual()).thenReturn(Ambiente.DEV);
+        var conta = conta();
+        when(autenticacaoPagarme.selecionarConta()).thenReturn(conta);
+        when(clientePagarme.consultarPedidoPix(conta, "or_12345678"))
+                .thenReturn(new ClientePedidosPagarme.PedidoPixRemoto("or_12345678", "hub-pix-" + pagamento.getId(),
+                        "paid", "ch_12345678", "paid", "tran_12345678", "paid", "E12345678",
+                        "000201", "https://api.pagar.me/pix/or_12345678", AGORA.plusSeconds(3600), ""));
+        when(persistencia.atualizarSituacao(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any())).thenAnswer(inv -> {
+                    pagamento.atualizarSituacao("PAGO", "or_12345678", "ch_12345678", "tran_12345678",
+                            "E12345678", "paid", "paid", "000201", "https://api.pagar.me/pix/or_12345678",
+                            AGORA.plusSeconds(3600), "Pagamento PIX confirmado.", "evt_1", AGORA);
+                    return pagamento;
+                });
+
+        servico.processarWebhook("""
+                {"id":"evt_1","type":"order.paid","data":{"id":"or_12345678","status":"paid"}}
+                """);
+
+        var captorStatus = ArgumentCaptor.forClass(String.class);
+        var captorEvento = ArgumentCaptor.forClass(String.class);
+        verify(persistencia).atualizarSituacao(any(), captorStatus.capture(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), captorEvento.capture(), any());
+        assertThat(captorStatus.getValue()).isEqualTo("PAGO");
+        assertThat(captorEvento.getValue()).isEqualTo("evt_1");
+        assertThat(pagamento.getStatus()).isEqualTo("PAGO");
+    }
+
+    @Test
+    void webhookRepetidoNaoReconsultaNemAtualiza() {
+        var pagamento = pagamentoPendente();
+        pagamento.atualizarSituacao("PENDENTE", "or_12345678", "ch_12345678", "tran_12345678", null,
+                "pending", "pending", "000201", "https://api.pagar.me/pix/or_12345678",
+                AGORA.plusSeconds(3600), "aguardando", "evt_1", AGORA);
+        when(persistencia.localizarPorPedidoOuCobranca("or_12345678", null))
+                .thenReturn(Optional.of(pagamento));
+        when(ambientes.atual()).thenReturn(Ambiente.DEV);
+
+        servico.processarWebhook("""
+                {"id":"evt_1","type":"order.paid","data":{"id":"or_12345678"}}
+                """);
+
+        verifyNoInteractions(clientePagarme);
+        verify(persistencia, never()).atualizarSituacao(any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void pollingDeOutroUsuarioRetornaNaoEncontrado() {
+        autorizar();
+        when(persistencia.localizarPorId(IDEMPOTENCIA, USUARIO, APLICACAO)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servico.consultar(identidade(), IDEMPOTENCIA))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        erro -> assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void recusaPagadorComDocumentoInvalidoAntesDeCriarCobranca() {
+        autorizar();
+        when(persistencia.localizarPorIdempotencia(USUARIO, APLICACAO, IDEMPOTENCIA))
+                .thenReturn(Optional.empty());
+        when(persistencia.localizarAberto(USUARIO, APLICACAO)).thenReturn(Optional.empty());
+        when(ambientes.atual()).thenReturn(Ambiente.DEV);
+        when(autenticacaoPagarme.selecionarConta()).thenReturn(conta());
+        var usuario = usuario();
+        usuario.atualizarDocumentoPagador("00000000000");
+        when(usuarios.findById(USUARIO)).thenReturn(Optional.of(usuario));
+
+        assertThatThrownBy(() -> servico.gerar(identidade(), pedido()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        erro -> assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+
+        verifyNoInteractions(clientePagarme);
+        verify(persistencia, never()).registrar(any(), any());
+    }
+
+    private void autorizar() {
+        var bean = new UsuarioAutenticadoBean();
+        bean.setId(USUARIO);
+        lenient().when(autenticacao.consultarUsuario(any(), any())).thenReturn(bean);
+        lenient().when(permissoes.consultarPapeis(USUARIO)).thenReturn(List.of(PapelUsuario.EMPRESA));
+    }
+
+    private static IdentidadeJwtVO identidade() {
+        return new IdentidadeJwtVO(USUARIO, APLICACAO, UUID.randomUUID(), "app");
+    }
+
+    private static Pedido pedido() {
+        return new Pedido(IDEMPOTENCIA, Set.of("GARCOM"), List.of(), true,
+                List.of(LocalDateTime.of(2027, 1, 10, 12, 0)), false, 0, null);
+    }
+
+    private static UsuarioEntity usuario() {
+        var usuario = new UsuarioEntity("empresa@example.test", "hash", "empresa@example.test",
+                StatusUsuario.ATIVO);
+        usuario.atualizarNome("Empresa Teste");
+        usuario.atualizarTelefone("+5511988887777");
+        usuario.atualizarDocumentoPagador("32359813811");
+        usuario.atualizarEnderecoCobranca("01001000", "Rua Teste", "123", "Sala 2", "Centro",
+                "São Paulo", "SP");
+        return usuario;
+    }
+
+    private PagamentoAnuncioPixEntity pagamento(ContaVO conta) {
+        return new PagamentoAnuncioPixEntity(IDEMPOTENCIA, USUARIO, APLICACAO, "a".repeat(64),
+                conta.getAmbiente().name(), 1000, 1000, 500, conta.getRecipientMaster(),
+                json.createObjectNode(), AGORA.plusSeconds(3600), AGORA);
+    }
+
+    private PagamentoAnuncioPixEntity pagamentoPendente() {
+        var pagamento = pagamento(conta());
+        pagamento.registrarPix("or_12345678", "ch_12345678", "tran_12345678", "pending", "pending",
+                "000201", "https://api.pagar.me/pix/or_12345678", AGORA.plusSeconds(3600),
+                "PENDENTE", "PIX gerado.", AGORA);
+        return pagamento;
+    }
+
+    private static ContaVO conta() {
+        try {
+            StoneVO stone = new StoneVO(Ambiente.DEV, "acct_demo", "pk_test_demo",
+                    "re_12345678", "sk_test_demo");
+            Constructor<ContaVO> construtor = ContaVO.class.getDeclaredConstructor(StoneVO.class);
+            construtor.setAccessible(true);
+            return construtor.newInstance(stone);
+        } catch (ReflectiveOperationException erro) {
+            throw new AssertionError(erro);
+        }
+    }
+}

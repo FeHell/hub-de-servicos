@@ -3,6 +3,7 @@ package br.com.hubdeservicos.android.ui
 import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.CadastroUsuario
 import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
+import br.com.hubdeservicos.android.auth.FormaPagamentoAnuncio
 import br.com.hubdeservicos.android.auth.PapelUsuario
 import br.com.hubdeservicos.android.auth.Remuneracao
 import br.com.hubdeservicos.android.auth.Usuario
@@ -68,14 +69,17 @@ class AnuncioVagaTest {
         assertEquals(BigDecimal("10.00"), base.copy(vagas = emptySet()).total(configuracao))
     }
 
-    @Test fun rascunhoExigeDivulgacaoPagamentoECartao() {
+    @Test fun rascunhoExigeDivulgacaoEPagamentoSelecionado() {
         val base = rascunho(push = true, datasPush = listOf(data))
         assertFalse(base.copy(push = false, datasPush = emptyList()).podeContinuar())
-        assertFalse(base.copy(pagamento = null).podeContinuar())
-        assertFalse(base.copy(pagamento = FormaPagamentoAnuncio.CARTAO_CREDITO, cartaoId = null)
+        assertFalse(base.copy(formaPagamento = FormaPagamentoAnuncio.CARTAO_CREDITO, cartaoId = null)
             .podeContinuar())
-        assertTrue(base.copy(pagamento = FormaPagamentoAnuncio.CARTAO_CREDITO, cartaoId = "cartao-1")
+        assertTrue(base.copy(formaPagamento = FormaPagamentoAnuncio.CARTAO_CREDITO, cartaoId = "card_12345678")
             .podeContinuar())
+        assertFalse(base.copy(formaPagamento = FormaPagamentoAnuncio.PIX).podeContinuar())
+        assertTrue(base.copy(formaPagamento = FormaPagamentoAnuncio.PIX).podeContinuar("52998224725"))
+        assertTrue(base.copy(formaPagamento = FormaPagamentoAnuncio.PIX).podeContinuar("11222333000181"))
+        assertFalse(base.copy(formaPagamento = FormaPagamentoAnuncio.PIX).podeContinuar("12345678900"))
     }
 
     @Test fun ofereceVagasSugeridasIncluindoOsExemplosDoPedido() {
@@ -105,7 +109,7 @@ class AnuncioVagaTest {
         banner = banner,
         periodosBanner = periodosBanner,
         inicioBanner = inicioBanner,
-        pagamento = FormaPagamentoAnuncio.PIX
+        cartaoId = "card_12345678"
     )
 
     private fun estadoCom(papeis: Set<PapelUsuario>) = Estado(

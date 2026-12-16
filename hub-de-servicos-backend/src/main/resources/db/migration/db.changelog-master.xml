@@ -31,6 +31,8 @@
     <include file="usuario/preferencias-cadastro.xml" relativeToChangelogFile="true"/>
     <include file="usuario/perfis-unificados-cidade-manual.xml" relativeToChangelogFile="true"/>
     <include file="usuario/localizacao-vaga.xml" relativeToChangelogFile="true"/>
+    <include file="usuario/endereco-cobranca.xml" relativeToChangelogFile="true"/>
+    <include file="usuario/documento-pagador.xml" relativeToChangelogFile="true"/>
 
     <include file="configuracao/servicos-externos.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/stone-ambientes.xml" relativeToChangelogFile="true"/>
@@ -50,4 +52,6 @@
     <include file="marketing/notificacao-push-por-usuario.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/parametros-anuncio.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/pagamento-anuncio-cartao.xml" relativeToChangelogFile="true"/>
+    <include file="anuncio/pagamento-anuncio-pix.xml" relativeToChangelogFile="true"/>
+    <include file="anuncio/cancelamento-pagamento-pix.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

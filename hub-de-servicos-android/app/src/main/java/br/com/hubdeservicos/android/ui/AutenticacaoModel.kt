@@ -7,9 +7,12 @@ import br.com.hubdeservicos.android.auth.AnuncioApi
 import br.com.hubdeservicos.android.auth.CadastroUsuario
 import br.com.hubdeservicos.android.auth.ConfiguracaoAnuncio
 import br.com.hubdeservicos.android.auth.PedidoPagamentoAnuncio
+import br.com.hubdeservicos.android.auth.PedidoPagamentoPix
+import br.com.hubdeservicos.android.auth.FormaPagamentoAnuncio
 import br.com.hubdeservicos.android.auth.PagamentoAnuncioResultado
 import br.com.hubdeservicos.android.auth.CredenciamentoApi
 import br.com.hubdeservicos.android.auth.CartaoSeguro
+import br.com.hubdeservicos.android.auth.EnderecoCobranca
 import br.com.hubdeservicos.android.auth.ConfiguracaoTokenizacao
 import br.com.hubdeservicos.android.auth.ModalidadeCredenciamento
 import br.com.hubdeservicos.android.auth.ProvedorCredenciamento
@@ -53,6 +56,7 @@ data class Estado(
     val nome: String = "",
     val telefone: String = "",
     val remuneracao: Remuneracao? = null,
+    val enderecoCobranca: EnderecoCobranca = EnderecoCobranca(),
     val credenciamento: RascunhoCredenciamento? = null,
     val recebedor: RecebedorCredenciamento? = null,
     val novoCredenciamento: Boolean = true,
@@ -68,6 +72,8 @@ data class Estado(
     val pagamentoAnuncio: PagamentoAnuncioResultado? = null,
     // Tela de origem quando o cadastro de cartão é aberto a partir do anúncio.
     val retornoCartao: Tela? = null,
+    // Tela anterior ao cadastro aberto porque falta o endereço de cobrança.
+    val retornoPerfil: Tela? = null,
     // Ponto escolhido no mapa para a vaga e salvo no perfil do usuário Empresa.
     val localizacaoVaga: LocalizacaoVaga? = null
 ) {
@@ -347,7 +353,9 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     fun pagarAnuncio(rascunho: RascunhoAnuncio) {
         if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
-            || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR) || !rascunho.podeContinuar()) return
+            || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR)
+            || !rascunho.podeContinuar(estado.perfil?.documentoPagador)
+            || estado.perfil?.enderecoCobranca?.valido() != true) return
         if (estado.pagamentoAnuncio?.status == "PAGO") return
         val statusAtual = estado.pagamentoAnuncio?.status
         val chaveExistente = estado.anuncio.idempotenciaPagamento ?: rascunho.idempotenciaPagamento
@@ -357,19 +365,27 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         val preparado = rascunho.copy(idempotenciaPagamento = idempotencia)
         estado = estado.copy(anuncio = preparado, pagamentoAnuncio = null)
         executar(cadastral = true, operacaoPagamentoAnuncio = true) {
-            val pedido = PedidoPagamentoAnuncio(
-                idempotencia = idempotencia,
-                vagas = preparado.vagas,
-                vagasPersonalizadas = preparado.vagasPersonalizadas,
-                push = preparado.push,
-                datasPush = preparado.datasPush,
-                banner = preparado.banner,
-                periodosBanner = preparado.periodosBanner,
-                inicioBanner = preparado.inicioBanner,
-                cartaoId = requireNotNull(preparado.cartaoId),
-                enderecoCobranca = preparado.enderecoCobranca
-            )
-            val resultado = sessao.autenticado { apiAnuncio.pagarAnuncio(it, pedido) }
+            val resultado = when (preparado.formaPagamento) {
+                FormaPagamentoAnuncio.CARTAO_CREDITO -> sessao.autenticado {
+                    apiAnuncio.pagarAnuncio(it, PedidoPagamentoAnuncio(
+                        idempotencia = idempotencia,
+                        vagas = preparado.vagas,
+                        vagasPersonalizadas = preparado.vagasPersonalizadas,
+                        push = preparado.push,
+                        datasPush = preparado.datasPush,
+                        banner = preparado.banner,
+                        periodosBanner = preparado.periodosBanner,
+                        inicioBanner = preparado.inicioBanner,
+                        cartaoId = requireNotNull(preparado.cartaoId)
+                    ))
+                }
+                FormaPagamentoAnuncio.PIX -> {
+                    val pix = PedidoPagamentoPix(idempotencia,
+                        preparado.vagas, preparado.vagasPersonalizadas, preparado.push, preparado.datasPush,
+                        preparado.banner, preparado.periodosBanner, preparado.inicioBanner)
+                    sessao.autenticado { apiAnuncio.pagarAnuncioPix(it, pix) }
+                }
+            }
             estado.copy(anuncio = preparado.copy(idempotenciaPagamento = resultado.id),
                 pagamentoAnuncio = resultado,
                 tela = if (resultado.status == "PAGO") Tela.CELEBRACAO_PAGAMENTO else Tela.ENCONTRAR_TRABALHADOR,
@@ -381,12 +397,48 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
             || estado.pagamentoAnuncio?.status == "PAGO") return
         executar(cadastral = true, operacaoPagamentoAnuncio = true) {
-            val resultado = sessao.autenticado { apiAnuncio.consultarPagamentoAnuncio(it, id) }
+            val formaPagamento = estado.pagamentoAnuncio?.formaPagamento ?: estado.anuncio.formaPagamento
+            val resultado = sessao.autenticado {
+                when (formaPagamento) {
+                    FormaPagamentoAnuncio.CARTAO_CREDITO -> apiAnuncio.consultarPagamentoAnuncio(it, id)
+                    FormaPagamentoAnuncio.PIX -> apiAnuncio.consultarPagamentoPix(it, id)
+                }
+            }
             estado.copy(anuncio = estado.anuncio.copy(idempotenciaPagamento = resultado.id),
                 pagamentoAnuncio = resultado,
                 tela = if (resultado.status == "PAGO") Tela.CELEBRACAO_PAGAMENTO else Tela.ENCONTRAR_TRABALHADOR,
                 carregando = false, erro = null, erroPerfil = null)
         }
+    }
+
+    fun alterarFormaPagamentoAnuncio(novaForma: FormaPagamentoAnuncio) {
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
+            || estado.pagamentoAnuncio?.status == "PAGO") return
+        val pagamento = estado.pagamentoAnuncio
+        val pixAberto = pagamento?.formaPagamento == FormaPagamentoAnuncio.PIX &&
+            pagamento.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
+        if (pixAberto && novaForma == FormaPagamentoAnuncio.CARTAO_CREDITO) {
+            executar(cadastral = true, operacaoPagamentoAnuncio = true) {
+                val confirmado = sessao.autenticado {
+                    apiAnuncio.cancelarPagamentoPix(it, pagamento!!.id)
+                }
+                if (confirmado.status == "PAGO") {
+                    estado.copy(pagamentoAnuncio = confirmado, tela = Tela.CELEBRACAO_PAGAMENTO,
+                        carregando = false, erro = null, erroPerfil = null)
+                } else if (confirmado.status in setOf("CANCELADO", "EXPIRADO", "RECUSADO", "ERRO")) {
+                    estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
+                        idempotenciaPagamento = null), pagamentoAnuncio = null,
+                        carregando = false, erro = null, erroPerfil = null)
+                } else {
+                    estado.copy(pagamentoAnuncio = confirmado, carregando = false,
+                        erroPerfil = "O PIX ainda não foi encerrado. Consulte o status e tente trocar novamente.")
+                }
+            }
+            return
+        }
+        if (pagamento?.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")) return
+        atualizar(estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
+            idempotenciaPagamento = null), pagamentoAnuncio = null, erro = null, erroPerfil = null))
     }
 
     private fun podeEditarCredenciamento() = estado.tela == Tela.CREDENCIAMENTO &&
@@ -490,13 +542,27 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         }
     }
 
-    fun abrirPerfil() = executar(cadastral = true) {
-        val atual = consultarPerfil()
-        estadoComPerfil(Tela.PERFIL, atual)
+    fun abrirPerfil() = abrirPerfil(null)
+
+    fun abrirPerfilParaPagamento() {
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR) return
+        abrirPerfil(Tela.ENCONTRAR_TRABALHADOR)
     }
 
-    fun editarPerfil(nome: String, telefone: String, remuneracao: Remuneracao?) {
-        estado = estado.copy(nome = nome, telefone = telefone, remuneracao = remuneracao)
+    private fun abrirPerfil(retorno: Tela?) {
+        if (estado.carregando) return
+        atualizar(estado.copy(retornoPerfil = retorno))
+        executar(cadastral = true) {
+            val atual = consultarPerfil()
+            estadoComPerfil(Tela.PERFIL, atual)
+        }
+    }
+
+    fun editarPerfil(nome: String, telefone: String, remuneracao: Remuneracao?,
+                     enderecoCobranca: EnderecoCobranca, documentoPagador: String) {
+        estado = estado.copy(nome = nome, telefone = telefone, remuneracao = remuneracao,
+            enderecoCobranca = enderecoCobranca,
+            perfil = estado.perfil?.copy(documentoPagador = documentoPagador))
     }
 
     fun selecionarPapel(papel: PapelUsuario, selecionado: Boolean) = executar(cadastral = true) {
@@ -568,26 +634,39 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         }, receber)
     }
 
-    fun voltarHome() = executar(cadastral = true) {
-        estadoComPerfil(Tela.HOME, consultarPerfil())
+    fun voltarHome() {
+        val retorno = estado.retornoPerfil
+        if (retorno != null && !estado.carregando) {
+            atualizar(estado.copy(tela = retorno, retornoPerfil = null, mensagem = null,
+                erro = null, erroPerfil = null))
+            return
+        }
+        executar(cadastral = true) {
+            estadoComPerfil(Tela.HOME, consultarPerfil()).copy(retornoPerfil = null)
+        }
     }
 
     fun salvarPerfil() = executar(cadastral = true) {
         val atual = salvarDados()
-        estadoComPerfil(Tela.PERFIL, atual).copy(mensagem = R.string.perfil_salvo)
+        val retorno = estado.retornoPerfil
+        if (retorno != null) estadoComPerfil(retorno, atual).copy(retornoPerfil = null)
+        else estadoComPerfil(Tela.PERFIL, atual).copy(mensagem = R.string.perfil_salvo)
     }
 
     private fun consultarPerfil() = sessao.autenticado(apiPerfil::consultarCadastro)
 
     private fun salvarDados() = sessao.autenticado {
-        apiPerfil.atualizarCadastro(it, estado.nome.trim(), estado.telefone.trim(), estado.remuneracao)
+        apiPerfil.atualizarCadastro(it, estado.nome.trim(), estado.telefone.trim(), estado.remuneracao,
+            estado.enderecoCobranca, estado.perfil?.documentoPagador.orEmpty())
     }
 
     private fun estadoComPerfil(tela: Tela, perfil: CadastroUsuario) =
-        Estado(tela, usuario = estado.usuario, perfil = perfil, nome = perfil.nome.orEmpty(),
+        estado.copy(tela = tela, usuario = estado.usuario, perfil = perfil, nome = perfil.nome.orEmpty(),
             telefone = perfil.telefone.orEmpty(),
             remuneracao = perfil.remuneracao.takeIf { PapelUsuario.TRABALHADOR in perfil.papeis },
-            localizacaoVaga = perfil.localizacaoVaga)
+            enderecoCobranca = perfil.enderecoCobranca ?: EnderecoCobranca(),
+            localizacaoVaga = perfil.localizacaoVaga, carregando = false,
+            mensagem = null, erro = null, erroPerfil = null)
 
     fun sair() = executar {
         tokenPushAtual?.let { token -> runCatching { sessao.desativarTokenPush(token) } }
@@ -723,6 +802,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         val cartao = estado.cartoes.firstOrNull { it.id == estado.anuncio.cartaoId }
         return PagamentoAnuncioResultado(id, "INDETERMINADO", centavos, "BRL",
             cartao?.bandeira.orEmpty(), cartao?.ultimosQuatro.orEmpty(),
-            "Não foi possível confirmar a resposta. Verifique o pagamento antes de tentar outra vez.")
+            "Não foi possível confirmar a resposta. Verifique o pagamento antes de tentar outra vez.",
+            estado.anuncio.formaPagamento)
     }
 }

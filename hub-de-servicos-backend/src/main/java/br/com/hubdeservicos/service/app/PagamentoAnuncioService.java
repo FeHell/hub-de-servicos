@@ -2,6 +2,7 @@ package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.Pedido;
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.Resposta;
+import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.EnderecoCobranca;
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.repository.app.PagamentoAnuncioRepository;
@@ -110,6 +111,15 @@ public class PagamentoAnuncioService {
         validarAmbienteAtual(conta);
         String recebedor = validarRecebedor(conta.getRecipientMaster());
         var usuario = usuarios.findById(idUsuario).orElseThrow();
+        if (!usuario.possuiEnderecoCobranca()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Complete o endereço de cobrança em Meu Cadastro antes de efetuar o pagamento.");
+        }
+        EnderecoCobranca enderecoCobranca = new EnderecoCobranca(
+                usuario.getEnderecoCobrancaCep(), usuario.getEnderecoCobrancaLogradouro(),
+                usuario.getEnderecoCobrancaNumero(), usuario.getEnderecoCobrancaComplemento(),
+                usuario.getEnderecoCobrancaBairro(), usuario.getEnderecoCobrancaCidade(),
+                usuario.getEnderecoCobrancaUf());
         var carteira = carteiras.findByIdUsuarioAndIdAplicacaoAndAmbiente(idUsuario,
                 idAplicacao, conta.getAmbiente().name()).orElseThrow(() ->
                         new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -133,7 +143,7 @@ public class PagamentoAnuncioService {
                 pedido.idempotencia(), idUsuario, conta.getAmbiente(), recebedor, total, cartao.getUltimosQuatro());
         try {
             clientePagarme.atualizarEnderecoCobranca(conta, carteira.getIdCustomerPagarme(),
-                    cartao.getIdCartaoPagarme(), pedido.enderecoCobranca());
+                    cartao.getIdCartaoPagarme(), enderecoCobranca);
             clientePagarme.atualizarDadosCustomer(conta, carteira.getIdCustomerPagarme(),
                     cartao.getIdCartaoPagarme(), usuario);
         } catch (ClientePedidosPagarme.FalhaPagarme erro) {

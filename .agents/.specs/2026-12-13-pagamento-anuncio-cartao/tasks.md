@@ -123,3 +123,31 @@
 - A tela de comemoração depende exclusivamente do status `PAGO`; status pendentes e recusados não geram mensagem de sucesso. A confirmação da cobrança exige nova tentativa DEV feita pelo usuário no app.
 - `mvn -DskipTests package`: BUILD SUCCESS; os testes foram ignorados. `./gradlew assembleDebug`: BUILD SUCCESS. `git diff --check`: sem erros. Nenhuma migration foi criada ou aplicada.
 - A validação de interface e animação em dispositivo/emulador permanece pendente: `adb devices -l` não conseguiu iniciar o daemon porque o ambiente bloqueou a abertura do socket local. A confirmação de uma transação DEV também depende de nova tentativa feita pelo usuário; esta execução não iniciou uma cobrança.
+
+## Reutilizar endereço do perfil no pagamento
+
+- [x] Remover os campos de endereço do formulário `EncontrarTrabalhadorView` e mostrar resumo do endereço salvo com atalho para `Meu Cadastro`.
+- [x] Incluir CEP, logradouro, número, complemento, bairro, cidade e UF no cadastro Android, com máscara/busca ViaCEP e validação de completude.
+- [x] Estender os contratos de perfil do app e backend para ler e gravar o endereço de cobrança sem incluí-lo no payload do pagamento.
+- [x] Persistir os campos no cadastro do usuário e proteger a coluna com constraint que aceita somente endereço vazio ou completo.
+- [x] Preservar as seleções do anúncio ao navegar para `Meu Cadastro`; após salvar, retornar para `EncontrarTrabalhadorView` com o perfil atualizado.
+- [x] Fazer o backend obter e validar o endereço persistido antes de preparar o cartão e a cobrança.
+- [x] Validar o changelog (`liquibase validate`), revisar a prévia isolada (`update-sql`) e aplicar a migration de endereço em `hub_de_servicos/public`.
+- [x] Compilar backend (`mvn -DskipTests package`) e Android (`./gradlew assembleDebug`); não executar testes.
+- [ ] Inicializar backend com Hibernate `validate`; foi adiado para não aplicar mudanças de persistência do fluxo PIX, que está sendo desenvolvido em paralelo pelo usuário.
+- [ ] Confirmar visualmente que o formulário não aparece na tela de pagamento e que o retorno de `Meu Cadastro` preserva o anúncio.
+
+### Critérios desta alteração
+
+- `EncontrarTrabalhadorView` não contém campos editáveis de CEP/rua/número/complemento/bairro/cidade/UF.
+- Um perfil sem endereço completo exibe o botão `Completar em Meu Cadastro` e não habilita o pagamento.
+- Salvar um endereço válido em `Meu Cadastro` persiste os campos no perfil, retorna ao fluxo de anúncio e não exige preenchê-los de novo.
+- O backend ignora qualquer endereço no corpo do pagamento e sempre usa o endereço carregado do usuário autenticado.
+- Usuários sem endereço recebem resposta de validação que orienta completar `Meu Cadastro`; nenhum pedido Pagar.me é criado.
+
+### Resultado de validação desta alteração
+
+- `liquibase validate`: sem erros. A prévia completa do changelog também identificou um changeset PIX pendente, então a prévia e a aplicação desta alteração foram isoladas em `usuario/endereco-cobranca.xml`; somente os sete campos e o check constraint do endereço foram aplicados no banco local.
+- O destino foi confirmado como `hub_de_servicos/public`. Nenhum changeset PIX foi aplicado.
+- `mvn -DskipTests package`: BUILD SUCCESS. `./gradlew assembleDebug`: BUILD SUCCESS. Nenhum teste foi executado.
+- A validação de inicialização do backend e a reprodução visual em dispositivo/emulador permanecem pendentes nesta rodada.

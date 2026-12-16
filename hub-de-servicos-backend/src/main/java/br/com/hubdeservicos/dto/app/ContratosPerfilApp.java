@@ -28,6 +28,76 @@ public final class ContratosPerfilApp {
     private ContratosPerfilApp() {
     }
 
+    @Schema(name = "EnderecoCobrancaCadastro")
+    public static final class EnderecoCobrancaCadastroBean {
+        @Pattern(regexp = "(?:[0-9]{5}-?[0-9]{3})?")
+        private String cep;
+
+        @Size(max = 100)
+        private String logradouro;
+
+        @Size(max = 20)
+        private String numero;
+
+        @Size(max = 128)
+        private String complemento;
+
+        @Size(max = 80)
+        private String bairro;
+
+        @Size(max = 64)
+        private String cidade;
+
+        @Pattern(regexp = "(?:[A-Za-z]{2})?")
+        private String uf;
+
+        public EnderecoCobrancaCadastroBean() {
+        }
+
+        public String getCep() { return cep; }
+        public void setCep(String cep) { this.cep = cep; }
+        public String getLogradouro() { return logradouro; }
+        public void setLogradouro(String logradouro) { this.logradouro = logradouro; }
+        public String getNumero() { return numero; }
+        public void setNumero(String numero) { this.numero = numero; }
+        public String getComplemento() { return complemento; }
+        public void setComplemento(String complemento) { this.complemento = complemento; }
+        public String getBairro() { return bairro; }
+        public void setBairro(String bairro) { this.bairro = bairro; }
+        public String getCidade() { return cidade; }
+        public void setCidade(String cidade) { this.cidade = cidade; }
+        public String getUf() { return uf; }
+        public void setUf(String uf) { this.uf = uf; }
+
+        @Override
+        public boolean equals(Object objeto) {
+            if (this == objeto) return true;
+            if (!(objeto instanceof EnderecoCobrancaCadastroBean outro)) return false;
+            return Objects.equals(cep, outro.cep) && Objects.equals(logradouro, outro.logradouro)
+                    && Objects.equals(numero, outro.numero) && Objects.equals(complemento, outro.complemento)
+                    && Objects.equals(bairro, outro.bairro) && Objects.equals(cidade, outro.cidade)
+                    && Objects.equals(uf, outro.uf);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(cep, logradouro, numero, complemento, bairro, cidade, uf);
+        }
+
+        public static EnderecoCobrancaCadastroBean de(UsuarioEntity usuario) {
+            if (!usuario.possuiEnderecoCobranca()) return null;
+            var endereco = new EnderecoCobrancaCadastroBean();
+            endereco.setCep(usuario.getEnderecoCobrancaCep());
+            endereco.setLogradouro(usuario.getEnderecoCobrancaLogradouro());
+            endereco.setNumero(usuario.getEnderecoCobrancaNumero());
+            endereco.setComplemento(usuario.getEnderecoCobrancaComplemento());
+            endereco.setBairro(usuario.getEnderecoCobrancaBairro());
+            endereco.setCidade(usuario.getEnderecoCobrancaCidade());
+            endereco.setUf(usuario.getEnderecoCobrancaUf());
+            return endereco;
+        }
+    }
+
     @Schema(name = "AtualizarCadastro")
     public static final class AtualizarCadastroBean {
         @Size(max = 150)
@@ -36,8 +106,15 @@ public final class ContratosPerfilApp {
         @Size(max = 32)
         private String telefone;
 
+        @Size(max = 14)
+        @Pattern(regexp = "(?:[0-9]{11}|[0-9]{14})?")
+        private String documentoPagador;
+
         @Valid
         private RemuneracaoBean remuneracao;
+
+        @Valid
+        private EnderecoCobrancaCadastroBean enderecoCobranca;
 
         public AtualizarCadastroBean() {
         }
@@ -58,12 +135,28 @@ public final class ContratosPerfilApp {
             this.telefone = telefone;
         }
 
+        public String getDocumentoPagador() {
+            return documentoPagador;
+        }
+
+        public void setDocumentoPagador(String documentoPagador) {
+            this.documentoPagador = documentoPagador;
+        }
+
         public RemuneracaoBean getRemuneracao() {
             return remuneracao;
         }
 
         public void setRemuneracao(RemuneracaoBean remuneracao) {
             this.remuneracao = remuneracao;
+        }
+
+        public EnderecoCobrancaCadastroBean getEnderecoCobranca() {
+            return enderecoCobranca;
+        }
+
+        public void setEnderecoCobranca(EnderecoCobrancaCadastroBean enderecoCobranca) {
+            this.enderecoCobranca = enderecoCobranca;
         }
 
         @Override
@@ -75,7 +168,9 @@ public final class ContratosPerfilApp {
                 return false;
             }
             return Objects.equals(nome, outro.nome) && Objects.equals(telefone, outro.telefone)
-                    && Objects.equals(remuneracao, outro.remuneracao);
+                    && Objects.equals(documentoPagador, outro.documentoPagador)
+                    && Objects.equals(remuneracao, outro.remuneracao)
+                    && Objects.equals(enderecoCobranca, outro.enderecoCobranca);
         }
 
         @Override
@@ -83,14 +178,17 @@ public final class ContratosPerfilApp {
             int resultado = 0;
             resultado = 31 * resultado + Objects.hashCode(nome);
             resultado = 31 * resultado + Objects.hashCode(telefone);
+            resultado = 31 * resultado + Objects.hashCode(documentoPagador);
             resultado = 31 * resultado + Objects.hashCode(remuneracao);
+            resultado = 31 * resultado + Objects.hashCode(enderecoCobranca);
             return resultado;
         }
 
         @Override
         public String toString() {
             return "AtualizarCadastro[" + "nome=" + nome + ", telefone=" + telefone + ", remuneracao=" + remuneracao
-                    + "]";
+                    + ", documentoPagador=" + (documentoPagador == null ? "ausente" : "[REDACTED]")
+                    + ", enderecoCobranca=" + (enderecoCobranca == null ? "ausente" : "informado") + "]";
         }
     }
 
@@ -621,6 +719,10 @@ public final class ContratosPerfilApp {
 
         private LocalizacaoVagaBean localizacaoVaga;
 
+        private EnderecoCobrancaCadastroBean enderecoCobranca;
+
+        private String documentoPagador;
+
         public CadastroBean() {
         }
 
@@ -696,6 +798,22 @@ public final class ContratosPerfilApp {
             this.localizacaoVaga = localizacaoVaga;
         }
 
+        public EnderecoCobrancaCadastroBean getEnderecoCobranca() {
+            return enderecoCobranca;
+        }
+
+        public void setEnderecoCobranca(EnderecoCobrancaCadastroBean enderecoCobranca) {
+            this.enderecoCobranca = enderecoCobranca;
+        }
+
+        public String getDocumentoPagador() {
+            return documentoPagador;
+        }
+
+        public void setDocumentoPagador(String documentoPagador) {
+            this.documentoPagador = documentoPagador;
+        }
+
         @Override
         public boolean equals(Object objeto) {
             if (this == objeto) {
@@ -708,7 +826,9 @@ public final class ContratosPerfilApp {
                     && Objects.equals(nome, outro.nome) && Objects.equals(telefone, outro.telefone)
                     && Objects.equals(pendencias, outro.pendencias) && Objects.equals(papeis, outro.papeis)
                     && Objects.equals(remuneracao, outro.remuneracao) && Objects.equals(municipio, outro.municipio)
-                    && Objects.equals(localizacaoVaga, outro.localizacaoVaga);
+                    && Objects.equals(localizacaoVaga, outro.localizacaoVaga)
+                    && Objects.equals(enderecoCobranca, outro.enderecoCobranca)
+                    && Objects.equals(documentoPagador, outro.documentoPagador);
         }
 
         @Override
@@ -723,6 +843,8 @@ public final class ContratosPerfilApp {
             resultado = 31 * resultado + Objects.hashCode(remuneracao);
             resultado = 31 * resultado + Objects.hashCode(municipio);
             resultado = 31 * resultado + Objects.hashCode(localizacaoVaga);
+            resultado = 31 * resultado + Objects.hashCode(enderecoCobranca);
+            resultado = 31 * resultado + Objects.hashCode(documentoPagador);
             return resultado;
         }
 
@@ -731,7 +853,9 @@ public final class ContratosPerfilApp {
             return "Cadastro[" + "id=" + id + ", email=" + email + ", nome=" + nome + ", telefone=" + telefone
                     + ", pendencias=" + pendencias + ", papeis=" + papeis
                     + ", remuneracao=" + remuneracao + ", municipio=" + municipio
-                    + ", localizacaoVaga=" + localizacaoVaga + "]";
+                    + ", localizacaoVaga=" + localizacaoVaga
+                    + ", enderecoCobranca=" + (enderecoCobranca == null ? "ausente" : "informado")
+                    + ", documentoPagador=" + (documentoPagador == null ? "ausente" : "[REDACTED]") + "]";
         }
 
         public static CadastroBean de(UsuarioEntity usuario, List<PapelUsuario> papeis) {
@@ -778,6 +902,8 @@ public final class ContratosPerfilApp {
             cadastroPreparado.setRemuneracao(remuneracaoPreparado);
             cadastroPreparado.setMunicipio(municipio);
             cadastroPreparado.setLocalizacaoVaga(localizacaoVaga);
+            cadastroPreparado.setEnderecoCobranca(EnderecoCobrancaCadastroBean.de(usuario));
+            cadastroPreparado.setDocumentoPagador(usuario.getDocumentoPagador());
             return cadastroPreparado;
         }
     }

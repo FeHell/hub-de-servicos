@@ -37,7 +37,9 @@ interface AutenticacaoApi {
 
 interface PerfilApi {
     fun consultarCadastro(acesso: String): CadastroUsuario
-    fun atualizarCadastro(acesso: String, nome: String, telefone: String, remuneracao: Remuneracao? = null): CadastroUsuario
+    fun atualizarCadastro(acesso: String, nome: String, telefone: String, remuneracao: Remuneracao? = null,
+                          enderecoCobranca: EnderecoCobranca? = null,
+                          documentoPagador: String? = null): CadastroUsuario
     fun selecionarPapel(acesso: String, papel: PapelUsuario, selecionado: Boolean): CadastroUsuario
     fun registrarMunicipio(acesso: String, cidade: String, estado: String, confirmada: Boolean = false): CadastroUsuario
     fun pesquisarMunicipios(acesso: String, nome: String): List<Municipio>
@@ -66,8 +68,20 @@ data class PedidoPagamentoAnuncio(
     val banner: Boolean,
     val periodosBanner: Int,
     val inicioBanner: LocalDateTime?,
-    val cartaoId: String,
-    val enderecoCobranca: EnderecoCobranca
+    val cartaoId: String
+)
+
+enum class FormaPagamentoAnuncio { CARTAO_CREDITO, PIX }
+
+data class PedidoPagamentoPix(
+    val idempotencia: String,
+    val vagas: Set<String>,
+    val vagasPersonalizadas: List<String>,
+    val push: Boolean,
+    val datasPush: List<LocalDateTime>,
+    val banner: Boolean,
+    val periodosBanner: Int,
+    val inicioBanner: LocalDateTime?
 )
 
 data class EnderecoCobranca(
@@ -84,6 +98,21 @@ data class EnderecoCobranca(
         numero.isNotBlank() && numero.length <= 20 && complemento.length <= 128 &&
         bairro.isNotBlank() && bairro.length <= 80 && cidade.isNotBlank() && cidade.length <= 64 &&
         uf.matches(Regex("[A-Z]{2}"))
+
+    fun possuiAlgumDado(): Boolean = listOf(cep, logradouro, numero, complemento, bairro, cidade, uf)
+        .any(String::isNotBlank)
+
+    companion object {
+        fun de(json: JSONObject) = EnderecoCobranca(
+            cep = json.optString("cep"),
+            logradouro = json.optString("logradouro"),
+            numero = json.optString("numero"),
+            complemento = json.optString("complemento"),
+            bairro = json.optString("bairro"),
+            cidade = json.optString("cidade"),
+            uf = json.optString("uf").uppercase()
+        )
+    }
 }
 
 data class PagamentoAnuncioResultado(
@@ -93,16 +122,24 @@ data class PagamentoAnuncioResultado(
     val moeda: String,
     val bandeira: String,
     val ultimosQuatro: String,
-    val mensagem: String
+    val mensagem: String,
+    val formaPagamento: FormaPagamentoAnuncio = FormaPagamentoAnuncio.CARTAO_CREDITO,
+    val qrCode: String? = null,
+    val qrCodeUrl: String? = null,
+    val expiraEm: String? = null
 ) {
     companion object {
-        fun de(json: JSONObject): PagamentoAnuncioResultado {
+        fun de(json: JSONObject,
+               formaPagamento: FormaPagamentoAnuncio = FormaPagamentoAnuncio.CARTAO_CREDITO): PagamentoAnuncioResultado {
             val id = json.getString("id")
             val status = json.getString("status")
             require(id.isNotBlank() && status.isNotBlank())
             return PagamentoAnuncioResultado(id, status, json.getLong("totalCentavos"),
-                json.optString("moeda", "BRL"), json.optString("bandeira", "Cartão"),
-                json.optString("ultimosQuatro", ""), json.optString("mensagem", ""))
+                json.optString("moeda", "BRL"), json.optString("bandeira", if (formaPagamento == FormaPagamentoAnuncio.PIX) "PIX" else "Cartão"),
+                json.optString("ultimosQuatro", ""), json.optString("mensagem", ""), formaPagamento,
+                json.optString("qrCode").takeIf { it.isNotBlank() },
+                json.optString("qrCodeUrl").takeIf { it.isNotBlank() },
+                json.optString("expiraEm").takeIf { it.isNotBlank() })
         }
     }
 }
@@ -111,6 +148,12 @@ interface AnuncioApi {
     fun consultarConfiguracaoAnuncio(acesso: String): ConfiguracaoAnuncio
     fun pagarAnuncio(acesso: String, pedido: PedidoPagamentoAnuncio): PagamentoAnuncioResultado
     fun consultarPagamentoAnuncio(acesso: String, id: String): PagamentoAnuncioResultado
+    fun pagarAnuncioPix(acesso: String, pedido: PedidoPagamentoPix): PagamentoAnuncioResultado =
+        throw UnsupportedOperationException("A cobrança PIX não está disponível nesta implementação.")
+    fun consultarPagamentoPix(acesso: String, id: String): PagamentoAnuncioResultado =
+        throw UnsupportedOperationException("A consulta PIX não está disponível nesta implementação.")
+    fun cancelarPagamentoPix(acesso: String, id: String): PagamentoAnuncioResultado =
+        throw UnsupportedOperationException("O cancelamento PIX não está disponível nesta implementação.")
 }
 
 class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi, NotificacoesApi, AnuncioApi {
@@ -180,14 +223,6 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
             .put("periodosBanner", pedido.periodosBanner)
             .put("inicioBanner", pedido.inicioBanner?.toString() ?: JSONObject.NULL)
             .put("cartaoId", pedido.cartaoId)
-            .put("enderecoCobranca", JSONObject()
-                .put("cep", pedido.enderecoCobranca.cep.filter(Char::isDigit))
-                .put("logradouro", pedido.enderecoCobranca.logradouro.trim())
-                .put("numero", pedido.enderecoCobranca.numero.trim())
-                .put("complemento", pedido.enderecoCobranca.complemento.trim())
-                .put("bairro", pedido.enderecoCobranca.bairro.trim())
-                .put("cidade", pedido.enderecoCobranca.cidade.trim())
-                .put("uf", pedido.enderecoCobranca.uf.trim().uppercase()))
         return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos", corpo,
             acesso, perfil = true))
     }
@@ -198,12 +233,53 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
             acesso = acesso, perfil = true))
     }
 
+    override fun pagarAnuncioPix(acesso: String, pedido: PedidoPagamentoPix): PagamentoAnuncioResultado {
+        val datas = JSONArray().apply { pedido.datasPush.forEach { put(it.toString()) } }
+        val corpo = JSONObject()
+            .put("idempotencia", pedido.idempotencia)
+            .put("vagas", JSONArray(pedido.vagas.sorted()))
+            .put("vagasPersonalizadas", JSONArray(pedido.vagasPersonalizadas))
+            .put("push", pedido.push)
+            .put("datasPush", datas)
+            .put("banner", pedido.banner)
+            .put("periodosBanner", pedido.periodosBanner)
+            .put("inicioBanner", pedido.inicioBanner?.toString() ?: JSONObject.NULL)
+        return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos/pix", corpo,
+            acesso, perfil = true), FormaPagamentoAnuncio.PIX)
+    }
+
+    override fun consultarPagamentoPix(acesso: String, id: String): PagamentoAnuncioResultado {
+        require(id.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
+        return PagamentoAnuncioResultado.de(requisicao("GET", "/anuncios/pagamentos/pix/$id",
+            acesso = acesso, perfil = true), FormaPagamentoAnuncio.PIX)
+    }
+
+    override fun cancelarPagamentoPix(acesso: String, id: String): PagamentoAnuncioResultado {
+        require(id.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
+        return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos/pix/$id/cancelar",
+            acesso = acesso, perfil = true), FormaPagamentoAnuncio.PIX)
+    }
+
     override fun consultarCadastro(acesso: String) =
         CadastroUsuario.de(requisicao("GET", "/perfil", acesso = acesso, perfil = true))
 
-    override fun atualizarCadastro(acesso: String, nome: String, telefone: String, remuneracao: Remuneracao?) =
-        atualizarPerfil("", JSONObject().put("nome", nome).put("telefone", telefone)
-            .put("remuneracao", remuneracao?.json()), acesso)
+    override fun atualizarCadastro(acesso: String, nome: String, telefone: String, remuneracao: Remuneracao?,
+                                   enderecoCobranca: EnderecoCobranca?, documentoPagador: String?): CadastroUsuario {
+        val dados = JSONObject().put("nome", nome).put("telefone", telefone)
+            .put("remuneracao", remuneracao?.json())
+        documentoPagador?.let { dados.put("documentoPagador", it.filter(Char::isDigit)) }
+        enderecoCobranca?.let { endereco ->
+            dados.put("enderecoCobranca", JSONObject()
+                .put("cep", endereco.cep.filter(Char::isDigit))
+                .put("logradouro", endereco.logradouro.trim())
+                .put("numero", endereco.numero.trim())
+                .put("complemento", endereco.complemento.trim())
+                .put("bairro", endereco.bairro.trim())
+                .put("cidade", endereco.cidade.trim())
+                .put("uf", endereco.uf.trim().uppercase()))
+        }
+        return atualizarPerfil("", dados, acesso)
+    }
 
     override fun selecionarPapel(acesso: String, papel: PapelUsuario, selecionado: Boolean) =
         atualizarPerfil("/papeis/${papel.name}", JSONObject().put("selecionado", selecionado), acesso)

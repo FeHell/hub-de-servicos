@@ -2,11 +2,11 @@ package br.com.hubdeservicos.service.credenciamento;
 
 import java.util.Locale;
 
-final class DocumentosCredenciamento {
+public final class DocumentosCredenciamento {
     private DocumentosCredenciamento() {
     }
 
-    static boolean cpfValido(String valor) {
+    public static boolean cpfValido(String valor) {
         if (!valor.matches("[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}")) {
             return false;
         }
@@ -15,7 +15,7 @@ final class DocumentosCredenciamento {
                 && digito(cpf, 10, 11, 1) == cpf.charAt(10) - '0';
     }
 
-    static boolean cnpjValido(String valor) {
+    public static boolean cnpjValido(String valor) {
         String entrada = valor.toUpperCase(Locale.ROOT);
         if (!entrada.matches("[0-9A-Z]{12}[0-9]{2}|[0-9A-Z]{2}\\.[0-9A-Z]{3}\\.[0-9A-Z]{3}/[0-9A-Z]{4}-[0-9]{2}")) {
             return false;

@@ -1,22 +1,28 @@
 package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
+import br.com.hubdeservicos.repository.app.PagamentoAnuncioPixRepository;
 import br.com.hubdeservicos.repository.app.PagamentoAnuncioRepository;
 import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PagamentoAnuncioPersistencia {
     private final PagamentoAnuncioRepository pagamentos;
+    private final PagamentoAnuncioPixRepository pagamentosPix;
     private final UsuarioRepository usuarios;
 
-    public PagamentoAnuncioPersistencia(PagamentoAnuncioRepository pagamentos, UsuarioRepository usuarios) {
+    public PagamentoAnuncioPersistencia(PagamentoAnuncioRepository pagamentos,
+            PagamentoAnuncioPixRepository pagamentosPix, UsuarioRepository usuarios) {
         this.pagamentos = pagamentos;
+        this.pagamentosPix = pagamentosPix;
         this.usuarios = usuarios;
     }
 
@@ -26,6 +32,13 @@ public class PagamentoAnuncioPersistencia {
         var mesmaChave = pagamentos.findByIdUsuarioAndIdAplicacaoAndIdempotencia(
                 pagamento.getIdUsuario(), pagamento.getIdAplicacao(), pagamento.getIdempotencia());
         if (mesmaChave.isPresent()) return new Registro(mesmaChave.get(), false);
+        var pixAberto = pagamentosPix.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
+                pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
+                List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
+        if (pixAberto.isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cancele ou conclua o PIX atual antes de iniciar um pagamento com cartão.");
+        }
         var pagamentoAberto = pagamentos.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
                 pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
                 List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));

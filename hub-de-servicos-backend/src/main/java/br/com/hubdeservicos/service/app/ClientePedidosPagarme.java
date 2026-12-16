@@ -1,6 +1,7 @@
 package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
+import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.EnderecoCobranca;
 import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme.ContaVO;
@@ -10,6 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -104,7 +106,7 @@ public class ClientePedidosPagarme {
                 ? (ObjectNode) telefonesAtuais.deepCopy() : json.createObjectNode();
         String numero = telefone.substring(4);
         telefones.set("mobile_phone", json.createObjectNode().put("country_code", "55")
-                .put("area_code", numero.substring(0, 2)).put("number", numero.substring(2)));
+                .put("area_code", telefone.substring(2, 4)).put("number", numero));
         corpo.set("phones", telefones);
         requisitar(conta, HttpMethod.PUT, rotaCustomer(idCustomer), corpo.toString(), null);
     }
@@ -179,6 +181,38 @@ public class ClientePedidosPagarme {
         }
         return pedido(requisitar(conta, HttpMethod.GET, "/orders/"
                 + UriUtils.encodePathSegment(idPedido, StandardCharsets.UTF_8), null, null));
+    }
+
+    public PedidoPixRemoto criarPedidoPix(ContaVO conta, PagamentoAnuncioPixEntity pagamento,
+            UsuarioEntity usuario, String documento, EnderecoCobranca endereco, int expiracaoSegundos) {
+        return pedidoPix(requisitar(conta, HttpMethod.POST, "/orders",
+                corpoPedidoPix(pagamento, usuario, documento, endereco, expiracaoSegundos),
+                pagamento.getIdempotencia().toString()));
+    }
+
+    public PedidoPixRemoto consultarPedidoPix(ContaVO conta, String idPedido) {
+        if (idPedido == null || !idPedido.matches("or_[A-Za-z0-9_-]{8,74}")) {
+            throw new FalhaPagarme(502, "Identificador do pedido PIX Pagar.me inválido.");
+        }
+        return pedidoPix(requisitar(conta, HttpMethod.GET, "/orders/"
+                + UriUtils.encodePathSegment(idPedido, StandardCharsets.UTF_8), null, null));
+    }
+
+    public CobrancaPixRemota cancelarCobrancaPix(ContaVO conta, String idCobranca) {
+        if (idCobranca == null || !idCobranca.matches("ch_[A-Za-z0-9_-]{8,74}")) {
+            throw new FalhaPagarme(422, "Identificador da cobrança PIX inválido.");
+        }
+        String resposta = requisitar(conta, HttpMethod.DELETE, "/charges/"
+                + UriUtils.encodePathSegment(idCobranca, StandardCharsets.UTF_8), null, null);
+        return tentarInterpretarCobrancaPix(resposta);
+    }
+
+    public CobrancaPixRemota consultarCobrancaPix(ContaVO conta, String idCobranca) {
+        if (idCobranca == null || !idCobranca.matches("ch_[A-Za-z0-9_-]{8,74}")) {
+            throw new FalhaPagarme(422, "Identificador da cobrança PIX inválido.");
+        }
+        return cobrancaPix(requisitar(conta, HttpMethod.GET, "/charges/"
+                + UriUtils.encodePathSegment(idCobranca, StandardCharsets.UTF_8), null, null));
     }
 
     public void atualizarEnderecoCobranca(ContaVO conta, String idCustomer, String idCartao,
@@ -274,6 +308,85 @@ public class ClientePedidosPagarme {
         }
     }
 
+    private String corpoPedidoPix(PagamentoAnuncioPixEntity pagamento, UsuarioEntity usuario,
+            String documento, EnderecoCobranca endereco, int expiracaoSegundos) {
+        String nome = usuario.getNome() == null ? "" : usuario.getNome().strip();
+        String email = usuario.getEmail() == null ? "" : usuario.getEmail().strip();
+        String telefone = usuario.getTelefone() == null ? "" : usuario.getTelefone().replaceAll("[^0-9]", "");
+        String documentoNumerico = documento == null ? "" : documento.replaceAll("[^0-9]", "");
+        if (nome.isBlank() || nome.length() > 64 || email.isBlank() || email.length() > 64
+                || !email.contains("@") || !telefone.matches("55[1-9][0-9](?:[2-5][0-9]{7}|9[0-9]{8})")) {
+            throw new FalhaPagarme(422, "O perfil precisa ter nome, e-mail e telefone válidos para o PIX.");
+        }
+        if (!documentoNumerico.matches("[0-9]{11}|[0-9]{14}")) {
+            throw new FalhaPagarme(422, "Informe um CPF ou CNPJ válido para o pagador do PIX.");
+        }
+        if (endereco == null || endereco.cep() == null || !endereco.cep().matches("[0-9]{8}")
+                || endereco.logradouro() == null || endereco.logradouro().isBlank()
+                || endereco.numero() == null || endereco.numero().isBlank()
+                || endereco.bairro() == null || endereco.bairro().isBlank()
+                || endereco.cidade() == null || endereco.cidade().isBlank()
+                || endereco.uf() == null || !endereco.uf().matches("[A-Z]{2}")) {
+            throw new FalhaPagarme(422, "Complete o endereço de cobrança em Meu Cadastro antes de pagar com PIX.");
+        }
+        boolean pessoaFisica = documentoNumerico.length() == 11;
+
+        Map<String, Object> cliente = new LinkedHashMap<>();
+        cliente.put("name", nome);
+        cliente.put("email", email);
+        cliente.put("document", documentoNumerico);
+        cliente.put("document_type", pessoaFisica ? "CPF" : "CNPJ");
+        cliente.put("type", pessoaFisica ? "individual" : "company");
+        Map<String, Object> enderecoCliente = new LinkedHashMap<>();
+        enderecoCliente.put("line_1", endereco.numero().strip() + ", " + endereco.logradouro().strip()
+                + ", " + endereco.bairro().strip());
+        if (endereco.complemento() != null && !endereco.complemento().isBlank()) {
+            enderecoCliente.put("line_2", endereco.complemento().strip());
+        }
+        enderecoCliente.put("zip_code", endereco.cep());
+        enderecoCliente.put("city", endereco.cidade().strip());
+        enderecoCliente.put("state", endereco.uf());
+        enderecoCliente.put("country", "BR");
+        cliente.put("address", enderecoCliente);
+        String numero = telefone.substring(4);
+        cliente.put("phones", Map.of("mobile_phone", Map.of("country_code", "55",
+                "area_code", telefone.substring(2, 4), "number", numero)));
+
+        Map<String, Object> opcoesSplit = Map.of("charge_processing_fee", true,
+                "charge_remainder_fee", true, "liable", true);
+        Map<String, Object> regraSplit = new LinkedHashMap<>();
+        regraSplit.put("amount", 100);
+        regraSplit.put("type", "percentage");
+        regraSplit.put("recipient_id", pagamento.getIdRecebedorPlataforma());
+        regraSplit.put("options", opcoesSplit);
+
+        Map<String, Object> pix = new LinkedHashMap<>();
+        pix.put("expires_in", Math.max(60, expiracaoSegundos));
+        pix.put("additional_information", List.of(Map.of(
+                "name", "Pedido", "value", "Divulgação no Conecta Cheff")));
+
+        Map<String, Object> pagamentoPix = new LinkedHashMap<>();
+        pagamentoPix.put("payment_method", "pix");
+        pagamentoPix.put("pix", pix);
+        pagamentoPix.put("split", List.of(regraSplit));
+
+        Map<String, Object> item = Map.of("amount", Math.toIntExact(pagamento.getValorCentavos()),
+                "description", "Divulgação no Conecta Cheff", "quantity", 1,
+                "code", pagamento.getId().toString());
+        Map<String, Object> pedido = new LinkedHashMap<>();
+        pedido.put("code", "hub-pix-" + pagamento.getId());
+        pedido.put("customer", cliente);
+        pedido.put("items", List.of(item));
+        pedido.put("payments", List.of(pagamentoPix));
+        pedido.put("closed", true);
+        pedido.put("metadata", Map.of("origem", "ANUNCIO_PIX", "pagamento_id", pagamento.getId().toString()));
+        try {
+            return json.writeValueAsString(pedido);
+        } catch (Exception erro) {
+            throw new FalhaPagarme(500, "Não foi possível preparar o pedido PIX.");
+        }
+    }
+
     private PedidoRemoto pedido(String corpo) {
         try {
             JsonNode resposta = json.readTree(corpo == null ? "{}" : corpo);
@@ -287,6 +400,97 @@ public class ClientePedidosPagarme {
             throw erro;
         } catch (Exception erro) {
             throw new FalhaPagarme(502, "Não foi possível interpretar o resultado do pagamento.");
+        }
+    }
+
+    private PedidoPixRemoto pedidoPix(String corpo) {
+        try {
+            JsonNode resposta = json.readTree(corpo == null ? "{}" : corpo);
+            String id = texto(resposta, "id");
+            String status = texto(resposta, "status");
+            String codigo = texto(resposta, "code");
+            if (!id.matches("or_[A-Za-z0-9_-]{8,74}") || status.isBlank()) {
+                throw new FalhaPagarme(502, "Pagar.me não retornou o status do pedido PIX.");
+            }
+            String idCobranca = "";
+            String statusCobranca = "";
+            String idTransacao = "";
+            String statusTransacao = "";
+            String endToEndId = "";
+            String qrCode = "";
+            String qrCodeUrl = "";
+            Instant expiraEm = null;
+            JsonNode cobrancas = resposta.path("charges");
+            if (cobrancas.isArray() && !cobrancas.isEmpty()) {
+                JsonNode cobranca = cobrancas.get(0);
+                idCobranca = texto(cobranca, "id");
+                statusCobranca = texto(cobranca, "status");
+                JsonNode transacao = cobranca.path("last_transaction");
+                idTransacao = texto(transacao, "id");
+                statusTransacao = texto(transacao, "status");
+                endToEndId = texto(transacao, "end_to_end_id");
+                qrCode = texto(transacao, "qr_code");
+                qrCodeUrl = texto(transacao, "qr_code_url");
+                String expiracao = texto(transacao, "expires_at");
+                if (!expiracao.isBlank()) {
+                    try {
+                        expiraEm = Instant.parse(expiracao);
+                    } catch (java.time.format.DateTimeParseException ignorado) {
+                        expiraEm = null;
+                    }
+                }
+            }
+            return new PedidoPixRemoto(id, codigo, status, idCobranca, statusCobranca,
+                    idTransacao, statusTransacao, endToEndId, qrCode, qrCodeUrl, expiraEm,
+                    detalheProvedor(resposta, true).texto());
+        } catch (FalhaPagarme erro) {
+            throw erro;
+        } catch (Exception erro) {
+            throw new FalhaPagarme(502, "Não foi possível interpretar o resultado do PIX.");
+        }
+    }
+
+    private CobrancaPixRemota cobrancaPix(String corpo) {
+        try {
+            JsonNode resposta = json.readTree(corpo == null ? "{}" : corpo);
+            String id = texto(resposta, "id");
+            String status = texto(resposta, "status");
+            if (!id.matches("ch_[A-Za-z0-9_-]{8,74}") || status.isBlank()) {
+                throw new FalhaPagarme(502, "Pagar.me não retornou o estado da cobrança PIX.");
+            }
+            JsonNode transacao = resposta.path("last_transaction");
+            String idTransacao = texto(transacao, "id");
+            String statusTransacao = texto(transacao, "status");
+            String endToEndId = texto(transacao, "end_to_end_id");
+            String qrCode = texto(transacao, "qr_code");
+            String qrCodeUrl = texto(transacao, "qr_code_url");
+            Instant expiraEm = null;
+            String expiracao = texto(transacao, "expires_at");
+            if (!expiracao.isBlank()) {
+                try {
+                    expiraEm = Instant.parse(expiracao);
+                } catch (java.time.format.DateTimeParseException ignorado) {
+                    expiraEm = null;
+                }
+            }
+            return new CobrancaPixRemota(id, status, idTransacao, statusTransacao,
+                    endToEndId, qrCode, qrCodeUrl, expiraEm);
+        } catch (FalhaPagarme erro) {
+            throw erro;
+        } catch (Exception erro) {
+            throw new FalhaPagarme(502, "Não foi possível interpretar o estado da cobrança PIX.");
+        }
+    }
+
+    private CobrancaPixRemota tentarInterpretarCobrancaPix(String corpo) {
+        try {
+            JsonNode resposta = json.readTree(corpo == null ? "{}" : corpo);
+            String id = texto(resposta, "id");
+            String status = texto(resposta, "status");
+            if (!id.matches("ch_[A-Za-z0-9_-]{8,74}") || status.isBlank()) return null;
+            return cobrancaPix(corpo);
+        } catch (Exception ignorado) {
+            return null;
         }
     }
 
@@ -434,6 +638,15 @@ public class ClientePedidosPagarme {
     }
 
     public record PedidoRemoto(String id, String status, String diagnostico) {
+    }
+
+    public record PedidoPixRemoto(String id, String codigo, String status, String idCobranca,
+            String statusCobranca, String idTransacao, String statusTransacao, String endToEndId,
+            String qrCode, String qrCodeUrl, Instant expiraEm, String diagnostico) {
+    }
+
+    public record CobrancaPixRemota(String id, String status, String idTransacao, String statusTransacao,
+            String endToEndId, String qrCode, String qrCodeUrl, Instant expiraEm) {
     }
 
     private record DiagnosticoProvedor(String codigo, String texto) {

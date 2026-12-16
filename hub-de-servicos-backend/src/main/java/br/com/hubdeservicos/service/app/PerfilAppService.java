@@ -2,6 +2,7 @@ package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.AtualizarCadastroBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.CadastroBean;
+import br.com.hubdeservicos.dto.app.ContratosPerfilApp.EnderecoCobrancaCadastroBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.IdentificarMunicipioBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.OpcaoMunicipioBean;
 import br.com.hubdeservicos.dto.app.ContratosPerfilApp.SalvarLocalizacaoVagaBean;
@@ -12,6 +13,7 @@ import br.com.hubdeservicos.repository.usuario.MunicipioRepository;
 import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
 import br.com.hubdeservicos.service.administracao.PermissoesPlataformaService;
 import br.com.hubdeservicos.service.usuario.TelefoneUsuarioService;
+import br.com.hubdeservicos.service.credenciamento.DocumentosCredenciamento;
 import jakarta.persistence.EntityManager;
 import java.math.RoundingMode;
 import java.text.Normalizer;
@@ -68,7 +70,56 @@ public class PerfilAppService {
         if (dados.getTelefone() != null) {
             telefones.atualizar(usuario, dados.getTelefone());
         }
+        if (dados.getDocumentoPagador() != null) {
+            atualizarDocumentoPagador(usuario, dados.getDocumentoPagador());
+        }
+        if (dados.getEnderecoCobranca() != null) {
+            atualizarEnderecoCobranca(usuario, dados.getEnderecoCobranca());
+        }
         return cadastro(usuario);
+    }
+
+    private static void atualizarEnderecoCobranca(UsuarioEntity usuario, EnderecoCobrancaCadastroBean dados) {
+        String cep = texto(dados.getCep());
+        String logradouro = texto(dados.getLogradouro());
+        String numero = texto(dados.getNumero());
+        String complemento = texto(dados.getComplemento());
+        String bairro = texto(dados.getBairro());
+        String cidade = texto(dados.getCidade());
+        String uf = texto(dados.getUf()).toUpperCase(Locale.ROOT);
+        boolean vazio = cep.isEmpty() && logradouro.isEmpty() && numero.isEmpty()
+                && complemento.isEmpty() && bairro.isEmpty() && cidade.isEmpty() && uf.isEmpty();
+        if (vazio) {
+            usuario.atualizarEnderecoCobranca(null, null, null, null, null, null, null);
+            return;
+        }
+        cep = cep.replaceAll("[^0-9]", "");
+        if (!cep.matches("[0-9]{8}") || logradouro.isEmpty() || numero.isEmpty()
+                || bairro.isEmpty() || cidade.isEmpty() || !uf.matches("[A-Z]{2}")) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Complete o CEP, rua, número, bairro, cidade e UF do endereço de cobrança.");
+        }
+        usuario.atualizarEnderecoCobranca(cep, logradouro, numero,
+                complemento.isEmpty() ? null : complemento, bairro, cidade, uf);
+    }
+
+    private static void atualizarDocumentoPagador(UsuarioEntity usuario, String valor) {
+        String documento = valor == null ? "" : valor.strip();
+        if (documento.isEmpty()) {
+            usuario.atualizarDocumentoPagador(null);
+            return;
+        }
+        boolean valido = documento.length() == 11 && DocumentosCredenciamento.cpfValido(documento)
+                || documento.length() == 14 && DocumentosCredenciamento.cnpjValido(documento);
+        if (!documento.matches("[0-9]{11}|[0-9]{14}") || !valido) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Informe um CPF ou CNPJ válido para o pagador.");
+        }
+        usuario.atualizarDocumentoPagador(documento);
+    }
+
+    private static String texto(String valor) {
+        return valor == null ? "" : valor.strip().replaceAll("\\s+", " ");
     }
 
     @Transactional

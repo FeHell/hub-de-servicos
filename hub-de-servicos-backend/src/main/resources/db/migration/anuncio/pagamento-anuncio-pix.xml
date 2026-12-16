@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261213-pagamento-anuncio-pix" author="hub">
+        <createTable tableName="pagamento_anuncio_pix">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_usuario" type="UUID"><constraints nullable="false" references="usuario(id)" foreignKeyName="fk_pagamento_anuncio_pix_usuario"/></column>
+            <column name="id_aplicacao" type="UUID"><constraints nullable="false" references="aplicacao(id)" foreignKeyName="fk_pagamento_anuncio_pix_aplicacao"/></column>
+            <column name="idempotencia" type="UUID"><constraints nullable="false"/></column>
+            <column name="hash_requisicao" type="VARCHAR(64)"><constraints nullable="false"/></column>
+            <column name="ambiente" type="VARCHAR(8)"><constraints nullable="false"/></column>
+            <column name="status" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="valor_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="preco_push_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="preco_banner_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="id_recebedor_plataforma" type="VARCHAR(80)"><constraints nullable="false"/></column>
+            <column name="id_pedido_pagarme" type="VARCHAR(80)"/>
+            <column name="id_cobranca_pagarme" type="VARCHAR(80)"/>
+            <column name="id_transacao_pagarme" type="VARCHAR(80)"/>
+            <column name="end_to_end_id" type="VARCHAR(64)"/>
+            <column name="status_pedido_pagarme" type="VARCHAR(40)"/>
+            <column name="status_cobranca_pagarme" type="VARCHAR(40)"/>
+            <column name="qr_code" type="TEXT"/>
+            <column name="qr_code_url" type="TEXT"/>
+            <column name="expira_em" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="dados_anuncio" type="JSONB"><constraints nullable="false"/></column>
+            <column name="mensagem" type="VARCHAR(200)"/>
+            <column name="ultimo_evento_id" type="VARCHAR(80)"/>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="atualizado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <sql>
+            ALTER TABLE public.pagamento_anuncio_pix ADD CONSTRAINT ck_pagamento_anuncio_pix_status
+                CHECK (status IN ('PROCESSANDO', 'PENDENTE', 'PAGO', 'RECUSADO', 'EXPIRADO',
+                    'ESTORNADO', 'ERRO', 'INDETERMINADO'));
+        </sql>
+        <addUniqueConstraint tableName="pagamento_anuncio_pix" columnNames="id_usuario,id_aplicacao,idempotencia" constraintName="uk_pagamento_anuncio_pix_idempotencia"/>
+        <createIndex tableName="pagamento_anuncio_pix" indexName="ix_pagamento_anuncio_pix_usuario_criado">
+            <column name="id_usuario"/>
+            <column name="criado_em" descending="true"/>
+        </createIndex>
+        <createIndex tableName="pagamento_anuncio_pix" indexName="ix_pagamento_anuncio_pix_pedido">
+            <column name="id_pedido_pagarme"/>
+        </createIndex>
+        <createIndex tableName="pagamento_anuncio_pix" indexName="ix_pagamento_anuncio_pix_cobranca">
+            <column name="id_cobranca_pagarme"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

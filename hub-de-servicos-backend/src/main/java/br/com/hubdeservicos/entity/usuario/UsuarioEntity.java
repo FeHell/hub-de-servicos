@@ -51,6 +51,9 @@ public class UsuarioEntity {
     @Column(name = "telefone", length = 16)
     private String telefone;
 
+    @Column(name = "documento_pagador", length = 14)
+    private String documentoPagador;
+
     @Column(name = "valor_hora", precision = 12, scale = 2)
     private BigDecimal valorHora;
 
@@ -78,6 +81,27 @@ public class UsuarioEntity {
 
     @Column(name = "localizacao_vaga_atualizada_em")
     private Instant localizacaoVagaAtualizadaEm;
+
+    @Column(name = "endereco_cobranca_cep", length = 8)
+    private String enderecoCobrancaCep;
+
+    @Column(name = "endereco_cobranca_logradouro", length = 100)
+    private String enderecoCobrancaLogradouro;
+
+    @Column(name = "endereco_cobranca_numero", length = 20)
+    private String enderecoCobrancaNumero;
+
+    @Column(name = "endereco_cobranca_complemento", length = 128)
+    private String enderecoCobrancaComplemento;
+
+    @Column(name = "endereco_cobranca_bairro", length = 80)
+    private String enderecoCobrancaBairro;
+
+    @Column(name = "endereco_cobranca_cidade", length = 64)
+    private String enderecoCobrancaCidade;
+
+    @Column(name = "endereco_cobranca_uf", length = 2)
+    private String enderecoCobrancaUf;
 
     protected UsuarioEntity() {
     }
@@ -121,6 +145,17 @@ public class UsuarioEntity {
         return telefone;
     }
 
+    public String getDocumentoPagador() {
+        return documentoPagador;
+    }
+
+    public void atualizarDocumentoPagador(String documentoPagador) {
+        if (documentoPagador != null && !documentoPagador.matches("[0-9]{11}|[0-9]{14}")) {
+            throw new IllegalArgumentException("O documento do pagador deve conter 11 ou 14 dígitos.");
+        }
+        this.documentoPagador = documentoPagador;
+    }
+
     public BigDecimal getValorHora() {
         return valorHora;
     }
@@ -155,6 +190,51 @@ public class UsuarioEntity {
 
     public Instant getLocalizacaoVagaAtualizadaEm() {
         return localizacaoVagaAtualizadaEm;
+    }
+
+    public String getEnderecoCobrancaCep() {
+        return enderecoCobrancaCep;
+    }
+
+    public String getEnderecoCobrancaLogradouro() {
+        return enderecoCobrancaLogradouro;
+    }
+
+    public String getEnderecoCobrancaNumero() {
+        return enderecoCobrancaNumero;
+    }
+
+    public String getEnderecoCobrancaComplemento() {
+        return enderecoCobrancaComplemento;
+    }
+
+    public String getEnderecoCobrancaBairro() {
+        return enderecoCobrancaBairro;
+    }
+
+    public String getEnderecoCobrancaCidade() {
+        return enderecoCobrancaCidade;
+    }
+
+    public String getEnderecoCobrancaUf() {
+        return enderecoCobrancaUf;
+    }
+
+    public boolean possuiEnderecoCobranca() {
+        return enderecoCobrancaCep != null && enderecoCobrancaLogradouro != null
+                && enderecoCobrancaNumero != null && enderecoCobrancaBairro != null
+                && enderecoCobrancaCidade != null && enderecoCobrancaUf != null;
+    }
+
+    public void atualizarEnderecoCobranca(String cep, String logradouro, String numero, String complemento,
+            String bairro, String cidade, String uf) {
+        this.enderecoCobrancaCep = cep;
+        this.enderecoCobrancaLogradouro = logradouro;
+        this.enderecoCobrancaNumero = numero;
+        this.enderecoCobrancaComplemento = complemento;
+        this.enderecoCobrancaBairro = bairro;
+        this.enderecoCobrancaCidade = cidade;
+        this.enderecoCobrancaUf = uf;
     }
 
     public boolean possuiLocalizacaoVaga() {

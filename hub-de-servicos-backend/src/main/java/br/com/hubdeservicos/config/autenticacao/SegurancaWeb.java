@@ -8,6 +8,8 @@ import br.com.hubdeservicos.controller.app.CartoesAppController;
 import br.com.hubdeservicos.controller.app.NotificacoesAppController;
 import br.com.hubdeservicos.controller.app.ParametrosAnuncioAppController;
 import br.com.hubdeservicos.controller.app.PagamentoAnuncioAppController;
+import br.com.hubdeservicos.controller.app.PagamentoPixAppController;
+import br.com.hubdeservicos.controller.webhook.PagarmeWebhookController;
 import br.com.hubdeservicos.service.app.AutenticacaoAppService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -96,6 +98,10 @@ public class SegurancaWeb {
                         .authenticated()
                         .requestMatchers(HttpMethod.POST, PagamentoAnuncioAppController.ROTA).authenticated()
                         .requestMatchers(HttpMethod.GET, PagamentoAnuncioAppController.ROTA + "/{id}").authenticated()
+                        .requestMatchers(HttpMethod.POST, PagamentoPixAppController.ROTA).authenticated()
+                        .requestMatchers(HttpMethod.POST, PagamentoPixAppController.ROTA + "/{id}/cancelar").authenticated()
+                        .requestMatchers(HttpMethod.GET, PagamentoPixAppController.ROTA + "/{id}").authenticated()
+                        .requestMatchers(HttpMethod.POST, PagarmeWebhookController.ROTA + "/pix").permitAll()
                         .requestMatchers(HttpMethod.POST, CartoesAppController.ROTA).authenticated()
                         .requestMatchers(HttpMethod.DELETE, CartoesAppController.ROTA + "/{idCartao}").authenticated()
                         .requestMatchers(HttpMethod.PUT, NotificacoesAppController.ROTA + "/fcm",
