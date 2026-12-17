@@ -43,7 +43,8 @@ internal class LocalizacaoVagaView(
     context: Context,
     estado: Estado,
     private val voltar: () -> Unit,
-    private val salvar: (LocalizacaoVaga) -> Unit
+    private val salvar: (LocalizacaoVaga) -> Unit,
+    private val rotuloVoltar: Int = R.string.perfil_voltar
 ) : LinearLayout(context) {
     private val mapa: MapView by lazy {
         Configuration.getInstance().apply {
@@ -180,7 +181,7 @@ internal class LocalizacaoVagaView(
             adicionar(endereco, 6)
         }, 16)
         adicionar(botaoConfirmar, 14)
-        adicionar(context.botaoCadastro(R.string.perfil_voltar, true, false, voltar), 8)
+        adicionar(context.botaoCadastro(rotuloVoltar, true, false, voltar), 8)
 
         centralizarMapa()
         mostrarSelecao()

@@ -3,6 +3,7 @@ package br.com.hubdeservicos.service.app;
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.Pedido;
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.Resposta;
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.EnderecoCobranca;
+import br.com.hubdeservicos.dto.app.JornadaTrabalhoDTO;
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.repository.app.PagamentoAnuncioRepository;
@@ -55,18 +56,21 @@ public class PagamentoAnuncioService {
     private final ParametrosAnuncioService parametros;
     private final AmbienteServicosService ambientes;
     private final AutenticacaoPagarme autenticacaoPagarme;
+    private final PagamentoPixService pagamentosPix;
     private final ClientePedidosPagarme clientePagarme;
     private final AutenticacaoService autenticacao;
     private final PermissoesPlataformaService permissoes;
     private final ObjectMapper json;
     private final Clock relogio;
+    private final JornadaTrabalhoValidador jornadasValidador;
 
     public PagamentoAnuncioService(UsuarioRepository usuarios, CarteiraCartaoPagarmeRepository carteiras,
             CartaoPagarmeRepository cartoes, PagamentoAnuncioRepository pagamentos,
             PagamentoAnuncioPersistencia persistencia, ParametrosAnuncioService parametros,
             AmbienteServicosService ambientes, AutenticacaoPagarme autenticacaoPagarme,
-            ClientePedidosPagarme clientePagarme, AutenticacaoService autenticacao,
-            PermissoesPlataformaService permissoes, ObjectMapper json, Clock relogio) {
+            PagamentoPixService pagamentosPix, ClientePedidosPagarme clientePagarme, AutenticacaoService autenticacao,
+            PermissoesPlataformaService permissoes, ObjectMapper json, Clock relogio,
+            JornadaTrabalhoValidador jornadasValidador) {
         this.usuarios = usuarios;
         this.carteiras = carteiras;
         this.cartoes = cartoes;
@@ -75,11 +79,13 @@ public class PagamentoAnuncioService {
         this.parametros = parametros;
         this.ambientes = ambientes;
         this.autenticacaoPagarme = autenticacaoPagarme;
+        this.pagamentosPix = pagamentosPix;
         this.clientePagarme = clientePagarme;
         this.autenticacao = autenticacao;
         this.permissoes = permissoes;
         this.json = json;
         this.relogio = relogio;
+        this.jornadasValidador = jornadasValidador;
     }
 
     public Resposta pagar(IdentidadeJwtVO identidade, Pedido pedido) {
@@ -88,7 +94,8 @@ public class PagamentoAnuncioService {
         if (pedido == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revise os dados da divulgação.");
         }
-        String hash = hash(pedido);
+        var jornadasValidadas = jornadasValidador.validar(pedido.jornadas());
+        String hash = hash(pedido, jornadasValidadas);
         var existente = pagamentos.findByIdUsuarioAndIdAplicacaoAndIdempotencia(
                 idUsuario, idAplicacao, pedido.idempotencia());
         if (existente.isPresent()) {
@@ -155,7 +162,8 @@ public class PagamentoAnuncioService {
                             ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY;
             throw new ResponseStatusException(status, erro.getDiagnosticoSeguro());
         }
-        var snapshot = snapshot(pedido, dadosPreco.getHorasPorPeriodoBanner(), precoPush, precoBanner);
+        var snapshot = snapshot(pedido, jornadasValidadas, dadosPreco.getHorasPorPeriodoBanner(),
+                precoPush, precoBanner);
         var novo = new PagamentoAnuncioEntity(pedido.idempotencia(), idUsuario, idAplicacao, hash,
                 conta.getAmbiente().name(), total, precoPush, precoBanner, carteira.getIdCustomerPagarme(),
                 cartao.getIdCartaoPagarme(), cartao.getBandeira(), cartao.getUltimosQuatro(), recebedor,
@@ -180,6 +188,7 @@ public class PagamentoAnuncioService {
                     "Outro pagamento já foi iniciado. Nenhuma cobrança adicional foi criada.",
                     anterior.atualizadoEm());
         }
+        pagamentosPix.cancelarPixAbertoEmSegundoPlano(idUsuario, idAplicacao);
         return iniciarOuConsultar(conta, persistido, idUsuario, idAplicacao, false);
     }
 
@@ -299,9 +308,18 @@ public class PagamentoAnuncioService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Remova categorias de vaga vazias.");
         }
+        var rotulos = new java.util.HashSet<String>();
+        var todasVagas = java.util.stream.Stream.concat(pedido.vagas().stream(),
+                pedido.vagasPersonalizadas().stream());
+        if (todasVagas.map(PagamentoAnuncioService::normalizar)
+                .map(valor -> valor.toLowerCase(java.util.Locale.ROOT))
+                .anyMatch(valor -> !rotulos.add(valor))) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Remova categorias de vaga duplicadas.");
+        }
     }
 
-    private String hash(Pedido pedido) {
+    private String hash(Pedido pedido, List<JornadaTrabalhoDTO> jornadas) {
         try {
             ObjectNode canonico = json.createObjectNode();
             canonico.put("idempotencia", pedido.idempotencia().toString());
@@ -315,6 +333,7 @@ public class PagamentoAnuncioService {
             canonico.put("banner", pedido.banner());
             canonico.put("periodosBanner", pedido.periodosBanner());
             canonico.put("inicioBanner", pedido.inicioBanner() == null ? "" : pedido.inicioBanner().toString());
+            canonico.set("jornadas", JornadaTrabalhoValidador.jsonCanonico(json, jornadas));
             canonico.put("cartaoId", pedido.cartaoId());
             byte[] bytes = MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(canonico));
             return java.util.HexFormat.of().formatHex(bytes);
@@ -323,7 +342,8 @@ public class PagamentoAnuncioService {
         }
     }
 
-    private ObjectNode snapshot(Pedido pedido, int horasPorPeriodo, long precoPush, long precoBanner) {
+    private ObjectNode snapshot(Pedido pedido, List<JornadaTrabalhoDTO> jornadas, int horasPorPeriodo,
+            long precoPush, long precoBanner) {
         ObjectNode dados = json.createObjectNode();
         ArrayNode vagas = dados.putArray("vagas");
         pedido.vagas().stream().map(PagamentoAnuncioService::normalizar).sorted().forEach(vagas::add);
@@ -335,6 +355,7 @@ public class PagamentoAnuncioService {
         dados.put("banner", pedido.banner());
         dados.put("periodosBanner", pedido.periodosBanner());
         if (pedido.inicioBanner() != null) dados.put("inicioBanner", pedido.inicioBanner().toString());
+        dados.set("jornadas", JornadaTrabalhoValidador.jsonCanonico(json, jornadas));
         dados.put("horasPorPeriodoBanner", horasPorPeriodo);
         dados.put("precoPushPorDataCentavos", precoPush);
         dados.put("precoBannerPorPeriodoCentavos", precoBanner);

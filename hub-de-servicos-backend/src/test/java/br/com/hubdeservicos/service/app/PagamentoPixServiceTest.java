@@ -12,6 +12,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import br.com.hubdeservicos.dto.app.PagamentoPixDTO.Pedido;
+import br.com.hubdeservicos.dto.app.JornadaTrabalhoDTO;
+import br.com.hubdeservicos.entity.app.ModalidadeJornada;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import br.com.hubdeservicos.dto.app.PagamentoAnuncioDTO.EnderecoCobranca;
 import br.com.hubdeservicos.dto.autenticacao.UsuarioAutenticadoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ParametrosAnuncioBean;
@@ -71,7 +75,8 @@ class PagamentoPixServiceTest {
     @org.junit.jupiter.api.BeforeEach
     void prepararServico() {
         servico = new PagamentoPixService(usuarios, persistencia, parametros, ambientes,
-                autenticacaoPagarme, clientePagarme, autenticacao, permissoes, json, RELOGIO);
+                autenticacaoPagarme, clientePagarme, autenticacao, permissoes, json, RELOGIO,
+                new JornadaTrabalhoValidador(RELOGIO));
     }
 
     @Test
@@ -199,6 +204,91 @@ class PagamentoPixServiceTest {
         verify(persistencia, never()).registrar(any(), any());
     }
 
+    @Test
+    void incluiJornadasEmOrdemCanonicaNoHashENoSnapshot() {
+        autorizar();
+        when(persistencia.localizarPorIdempotencia(USUARIO, APLICACAO, IDEMPOTENCIA))
+                .thenReturn(Optional.empty());
+        when(persistencia.localizarAberto(USUARIO, APLICACAO)).thenReturn(Optional.empty());
+        when(ambientes.atual()).thenReturn(Ambiente.DEV);
+        var conta = conta();
+        when(autenticacaoPagarme.selecionarConta()).thenReturn(conta);
+        when(usuarios.findById(USUARIO)).thenReturn(Optional.of(usuario()));
+        when(parametros.consultar()).thenReturn(new ParametrosAnuncioBean(
+                new BigDecimal("10.00"), new BigDecimal("5.00"), 10, 48));
+        var criados = new java.util.ArrayDeque<PagamentoAnuncioPixEntity>();
+        when(persistencia.registrar(any(PagamentoAnuncioPixEntity.class), any(Instant.class)))
+                .thenAnswer(inv -> {
+                    PagamentoAnuncioPixEntity pagamento = inv.getArgument(0);
+                    criados.add(pagamento);
+                    return new PagamentoAnuncioPixPersistencia.Registro(pagamento, true);
+                });
+        when(clientePagarme.criarPedidoPix(any(), any(), any(), any(), any(), eq(3600)))
+                .thenAnswer(inv -> {
+                    PagamentoAnuncioPixEntity pagamento = inv.getArgument(1);
+                    return new ClientePedidosPagarme.PedidoPixRemoto("or_12345678", "hub-pix-" + pagamento.getId(),
+                            "pending", "ch_12345678", "pending", "tran_12345678", "waiting_payment",
+                            "E12345678", "000201", "https://api.pagar.me/pix/or_12345678",
+                            AGORA.plusSeconds(3600), "");
+                });
+        when(persistencia.atualizarCriacao(any(), any(), any(), anyString(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+                    PagamentoAnuncioPixEntity pagamento = criados.poll();
+                    pagamento.registrarPix("or_12345678", "ch_12345678", "tran_12345678", "pending", "pending",
+                            "000201", "https://api.pagar.me/pix/or_12345678", AGORA.plusSeconds(3600),
+                            "PENDENTE", "PIX gerado.", AGORA);
+                    return pagamento;
+                });
+
+        var especifica = new JornadaTrabalhoDTO(ModalidadeJornada.DATA_ESPECIFICA,
+                LocalDate.of(2027, 1, 10), null, LocalTime.of(10, 0), LocalTime.of(12, 0));
+        var intervalo = new JornadaTrabalhoDTO(ModalidadeJornada.INTERVALO_DATAS,
+                LocalDate.of(2027, 1, 11), LocalDate.of(2027, 1, 13),
+                LocalTime.of(18, 0), LocalTime.of(23, 0));
+        var outraJornada = new JornadaTrabalhoDTO(ModalidadeJornada.DATA_ESPECIFICA,
+                LocalDate.of(2027, 1, 10), null, LocalTime.of(13, 0), LocalTime.of(15, 0));
+
+        servico.gerar(identidade(), pedidoComJornadas(List.of(intervalo, especifica)));
+        servico.gerar(identidade(), pedidoComJornadas(List.of(especifica, intervalo)));
+        servico.gerar(identidade(), pedidoComJornadas(List.of(intervalo, outraJornada)));
+
+        var captor = ArgumentCaptor.forClass(PagamentoAnuncioPixEntity.class);
+        verify(persistencia, org.mockito.Mockito.times(3)).registrar(captor.capture(), any(Instant.class));
+        var jornadasCanonicas = captor.getAllValues().get(0).getDadosAnuncio().path("jornadas");
+        assertThat(jornadasCanonicas).hasSize(2);
+        assertThat(jornadasCanonicas.get(0).path("modalidade").asText()).isEqualTo("DATA_ESPECIFICA");
+        assertThat(jornadasCanonicas.get(1).path("modalidade").asText()).isEqualTo("INTERVALO_DATAS");
+        assertThat(captor.getAllValues().get(0).getDadosAnuncio().path("jornadas"))
+                .isEqualTo(captor.getAllValues().get(1).getDadosAnuncio().path("jornadas"));
+        assertThat(captor.getAllValues().get(0).getHashRequisicao())
+                .hasSize(64)
+                .isEqualTo(captor.getAllValues().get(1).getHashRequisicao())
+                .isNotEqualTo(captor.getAllValues().get(2).getHashRequisicao());
+        assertThat(captor.getAllValues().get(2).getDadosAnuncio().path("jornadas"))
+                .isNotEqualTo(jornadasCanonicas);
+    }
+
+    @Test
+    void rejeitaJornadaInvalidaAntesDeConsultarPersistenciaOuProvedor() {
+        autorizar();
+        var duplicada = new JornadaTrabalhoDTO(ModalidadeJornada.DATA_ESPECIFICA,
+                LocalDate.of(2027, 1, 10), null, LocalTime.of(10, 0), LocalTime.of(12, 0));
+        var pedido = new Pedido(IDEMPOTENCIA, Set.of("GARCOM"), List.of(), true,
+                List.of(LocalDateTime.of(2027, 1, 10, 12, 0)), false, 0, null,
+                List.of(duplicada, duplicada));
+
+        assertThatThrownBy(() -> servico.gerar(identidade(), pedido))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        erro -> assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+
+        verifyNoInteractions(persistencia, clientePagarme);
+    }
+
+    private static Pedido pedidoComJornadas(List<JornadaTrabalhoDTO> jornadas) {
+        return new Pedido(IDEMPOTENCIA, Set.of("GARCOM"), List.of(), true,
+                List.of(LocalDateTime.of(2027, 1, 10, 12, 0)), false, 0, null, jornadas);
+    }
+
     private void autorizar() {
         var bean = new UsuarioAutenticadoBean();
         bean.setId(USUARIO);
@@ -212,7 +302,9 @@ class PagamentoPixServiceTest {
 
     private static Pedido pedido() {
         return new Pedido(IDEMPOTENCIA, Set.of("GARCOM"), List.of(), true,
-                List.of(LocalDateTime.of(2027, 1, 10, 12, 0)), false, 0, null);
+                List.of(LocalDateTime.of(2027, 1, 10, 12, 0)), false, 0, null,
+                List.of(new JornadaTrabalhoDTO(ModalidadeJornada.DATA_ESPECIFICA,
+                        LocalDate.of(2027, 1, 10), null, LocalTime.of(10, 0), LocalTime.of(12, 0))));
     }
 
     private static UsuarioEntity usuario() {

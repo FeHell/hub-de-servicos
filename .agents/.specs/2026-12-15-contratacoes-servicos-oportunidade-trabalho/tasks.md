@@ -2,34 +2,58 @@
 
 ## Planejamento
 
-- [x] Esclarecer regras de negócio com o responsável (modalidade do intervalo, datas passadas, fuso, jornada noturna, persistência, granularidade de banner, oportunidade, jornadas, vínculo com pagamento, situações, endpoints e posição do formulário).
-- [ ] Aprovar esta spec, o plano e as tasks antes de iniciar a implementação.
+- [x] Confirmar as regras de jornada, pagamento, persistência, consulta, administração e experiência do Android.
+- [x] Aprovar a spec e o plano; o responsável autorizou concluir o fluxo e reorganizar "Encontrar trabalhador".
+- [x] Criar e vincular as cinco skills de projeto solicitadas.
 
 ## Backend
 
-- [ ] Criar DTO de jornada e validador único aplicado aos pedidos de cartão e PIX.
-- [ ] Incluir `jornadas` no hash canônico e no snapshot `dados_anuncio` dos dois fluxos.
-- [ ] Criar enums e entidades de oportunidade, vaga, jornada e serviço contratado.
-- [ ] Criar repositórios com consultas por pagamento, oportunidade, usuário e aplicação.
-- [ ] Criar migration Liquibase com tabelas, FKs, checks, unicidades e índices; incluir no changelog master.
-- [ ] Validar changelog e prévia SQL; aplicar em `hub_de_servicos/public`; validar mapeamento com `ddl-auto=validate` e Liquibase.
-- [ ] Implementar materialização da contratação na mesma transação da confirmação `PAGO` do cartão e do PIX.
-- [ ] Implementar idempotência por bloqueio de usuário, verificação por pagamento e índices únicos; garantir rollback em falha.
-- [ ] Criar endpoints `GET /api/v1/app/oportunidades` e `GET /api/v1/app/oportunidades/{id}` e regras de acesso.
-- [ ] Atualizar testes de mapeamento, serviços, integração PostgreSQL e README.
+- [x] Criar DTO e validador único da jornada para cartão e PIX.
+- [x] Incluir jornadas no hash canônico de idempotência e no snapshot `dados_anuncio` dos dois pagamentos.
+- [x] Criar entidades, enums, repositórios, constraints, índices e migration Liquibase para oportunidade, vaga, jornada e serviço contratado.
+- [x] Incluir a migration no changelog, validar e aplicar em `hub_de_servicos/public`; confirmar histórico e mapeamento JPA com `ddl-auto=validate`.
+- [x] Materializar oportunidade e serviços na mesma transação que confirma o pagamento `PAGO`, com cópia de vagas/localização, valores e períodos do snapshot.
+- [x] Implementar proteção contra duplicidade e rollback em falha na gravação local.
+- [x] Criar os endpoints de lista/detalhe do app, limitados à empresa e aplicação autenticadas.
+- [x] Criar os endpoints administrativos de lista/detalhe, filtros, paginação, consultas em lote, controle de permissão e `no-store`.
+- [x] Atualizar documentação e acrescentar testes unitários, de mapeamento e de integração PostgreSQL.
+- [ ] Executar os testes de integração PostgreSQL; não executados porque gravam no banco, conforme restrição já definida pelo responsável.
+
+## Front (`hub-de-servicos-front`)
+
+- [x] Adicionar "Marketing > Oportunidades de trabalho" e rota interna de detalhe.
+- [x] Criar contratos, serviço HTTP, composable de pesquisa, sincronização dos filtros com a URL e paginação.
+- [x] Criar pesquisa responsiva com filtros, ordenação, contagem, estados de carregamento/erro/vazio e paginação.
+- [x] Criar detalhe com empresa, aplicação, vagas, localização, jornadas, serviços e dados de pagamento, mantendo QR/código PIX recolhível.
+- [x] Preservar filtros e página ao voltar do detalhe e acrescentar testes de página.
+- [x] `typecheck`, `build`, testes Vitest das duas páginas e lint/formatação direcionados aos arquivos alterados.
+- [x] Verificações globais: a suíte tem 3 falhas preexistentes em `UsuarioFormulario.test.ts`; lint global aponta falha preexistente em `EnderecoCredenciamentoFormulario.vue` e avisos em `CampoTexto.vue`; `format:check` aponta dois arquivos de configuração de anúncio não alterados nesta atividade.
 
 ## Android
 
-- [ ] Modelar modalidade e jornada com validação local em `America/Sao_Paulo`.
-- [ ] Adicionar jornadas ao rascunho, à validação de continuidade e aos payloads de cartão e PIX.
-- [ ] Montar a seção "Jornada de trabalho" depois das vagas, com modal por modalidade, campos condicionais, limite de 31, remoção e dicas.
-- [ ] Sugerir push e banner para 10 minutos no futuro em `America/Sao_Paulo` ao ativar a modalidade e ao abrir novos seletores, sem sobrescrever escolhas existentes.
-- [ ] Alterar o texto do botão para "Concluir", preservando visual, posição e comportamento.
-- [ ] Adicionar/atualizar strings e testes unitários.
+- [x] Modelar modalidades e jornadas, incluindo validação no fuso `America/Sao_Paulo` e limite de 31.
+- [x] Adicionar jornadas ao rascunho, validação, pedidos de cartão/PIX e testes de contrato.
+- [x] Criar formulário de jornada por modalidade com campos condicionais, revisão, remoção e limite.
+- [x] Reorganizar "Encontrar trabalhador" em etapas Trabalho, Divulgação e Pagamento, preservando rascunho e etapa atual.
+- [x] Manter progresso e mensagens de etapa acessíveis por descrição sem depender somente de cor.
+- [x] Sugerir push/banner para agora + 10 minutos no fuso de São Paulo sem sobrescrever escolhas existentes.
+- [x] Mudar o texto final para "Concluir" sem trocar o handler de pagamento.
+- [x] Reestruturar "Adicionar jornada": título centralizado em negrito, margens internas, seleção em cartões e switch para horário final opcional.
+- [x] Animar a troca de etapas com saída à esquerda/entrada à direita e inverter a direção ao voltar, respeitando a opção de animação do sistema.
+- [x] Ao selecionar PIX na etapa Pagamento, criar a cobrança se os dados estiverem válidos, exibir imagem/código assim que retornarem e apresentar estado de processamento se o provedor ainda não retornou dados.
+- [x] Trocar para cartão sem confirmação; ao iniciar o pagamento com cartão, tentar cancelar em segundo plano qualquer PIX aberto do usuário/aplicação, sem aguardar a resposta; permitir o cartão mesmo se a tentativa falhar e manter idempotência independente por método.
+- [x] Expor imagem do QR PIX por endpoint autenticado do backend, usando a credencial do ambiente global e validando a cobrança do usuário/aplicação.
+- [ ] Confirmar no emulador e com resposta real da Pagar.me que o QR é exibido e que a falha de cancelamento PIX não bloqueia cartão.
+- [x] `./gradlew clean testDebugUnitTest assembleDebug` passou; o APK foi instalado no emulador.
+- [x] Recompilar APK debug e fontes instrumentadas após os ajustes finais: `./gradlew :app:assembleDebug :app:compileDebugAndroidTestKotlin` passou sem executar testes.
+- [ ] Inspecionar visual e funcionalmente os refinamentos no emulador: pendente, pois `adb devices -l` reconheceu o Pixel e o app instalou, mas o Android Studio manteve o painel "Running Devices" vazio e não expôs a tela pela automação.
 
 ## Validação e encerramento
 
-- [ ] Executar build e testes do backend e do Android.
-- [ ] Executar testes de integração PostgreSQL da contratação e dos endpoints de leitura.
-- [ ] Validar a tela no emulador, se disponível, sem mascarar falhas de ambiente.
-- [ ] Preencher `validation.md` com evidências e divergências.
+- [x] Executar build do backend, testes unitários sem PostgreSQL, testes de mapeamento e inicialização com validação de schema.
+- [x] Validar a migration e confirmar que o changelog não tinha alterações pendentes no banco local autorizado.
+- [x] Executar `typecheck`, `build` e testes direcionados do front; registrar falhas globais fora do escopo.
+- [x] Executar build e testes unitários do Android.
+- [ ] Executar testes PostgreSQL de integração; bloqueados pela restrição de não gravar via testes.
+- [ ] Concluir verificação visual no emulador e inspeção visual da tela administrativa.
+- [x] Registrar comandos, resultados e limites de validação em `validation.md`.

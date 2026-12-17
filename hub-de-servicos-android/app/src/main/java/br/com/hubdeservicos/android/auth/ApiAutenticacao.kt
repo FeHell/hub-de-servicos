@@ -1,6 +1,7 @@
 package br.com.hubdeservicos.android.auth
 
 import br.com.hubdeservicos.android.rede.comConexaoHttp
+import br.com.hubdeservicos.android.ui.JornadaTrabalho
 import java.io.IOException
 import java.math.BigDecimal
 import java.net.HttpURLConnection
@@ -68,7 +69,8 @@ data class PedidoPagamentoAnuncio(
     val banner: Boolean,
     val periodosBanner: Int,
     val inicioBanner: LocalDateTime?,
-    val cartaoId: String
+    val cartaoId: String,
+    val jornadas: List<JornadaTrabalho> = emptyList()
 )
 
 enum class FormaPagamentoAnuncio { CARTAO_CREDITO, PIX }
@@ -81,7 +83,8 @@ data class PedidoPagamentoPix(
     val datasPush: List<LocalDateTime>,
     val banner: Boolean,
     val periodosBanner: Int,
-    val inicioBanner: LocalDateTime?
+    val inicioBanner: LocalDateTime?,
+    val jornadas: List<JornadaTrabalho> = emptyList()
 )
 
 data class EnderecoCobranca(
@@ -154,6 +157,8 @@ interface AnuncioApi {
         throw UnsupportedOperationException("A consulta PIX não está disponível nesta implementação.")
     fun cancelarPagamentoPix(acesso: String, id: String): PagamentoAnuncioResultado =
         throw UnsupportedOperationException("O cancelamento PIX não está disponível nesta implementação.")
+    fun carregarQrCodePix(acesso: String, id: String): ByteArray =
+        throw UnsupportedOperationException("O carregamento da imagem PIX não está disponível nesta implementação.")
 }
 
 class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, CredenciamentoApi, NotificacoesApi, AnuncioApi {
@@ -222,6 +227,7 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
             .put("banner", pedido.banner)
             .put("periodosBanner", pedido.periodosBanner)
             .put("inicioBanner", pedido.inicioBanner?.toString() ?: JSONObject.NULL)
+            .put("jornadas", jornadasJson(pedido.jornadas))
             .put("cartaoId", pedido.cartaoId)
         return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos", corpo,
             acesso, perfil = true))
@@ -244,8 +250,20 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
             .put("banner", pedido.banner)
             .put("periodosBanner", pedido.periodosBanner)
             .put("inicioBanner", pedido.inicioBanner?.toString() ?: JSONObject.NULL)
+            .put("jornadas", jornadasJson(pedido.jornadas))
         return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos/pix", corpo,
             acesso, perfil = true), FormaPagamentoAnuncio.PIX)
+    }
+
+    private fun jornadasJson(jornadas: List<JornadaTrabalho>) = JSONArray().apply {
+        jornadas.forEach { jornada ->
+            put(JSONObject()
+                .put("modalidade", jornada.modalidade.name)
+                .put("dataInicio", jornada.dataInicio.toString())
+                .put("dataFim", jornada.dataFim?.toString() ?: JSONObject.NULL)
+                .put("horaInicio", jornada.horaInicio.toString())
+                .put("horaFim", jornada.horaFim?.toString() ?: JSONObject.NULL))
+        }
     }
 
     override fun consultarPagamentoPix(acesso: String, id: String): PagamentoAnuncioResultado {
@@ -258,6 +276,45 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
         require(id.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
         return PagamentoAnuncioResultado.de(requisicao("POST", "/anuncios/pagamentos/pix/$id/cancelar",
             acesso = acesso, perfil = true), FormaPagamentoAnuncio.PIX)
+    }
+
+    override fun carregarQrCodePix(acesso: String, id: String): ByteArray {
+        require(id.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
+        val url = base ?: throw IllegalStateException("Origem da API ausente")
+        return comConexaoHttp("$url/anuncios/pagamentos/pix/$id/qrcode", 30_000) { conexao ->
+            conexao.requestMethod = "GET"
+            conexao.setRequestProperty("Accept", "image/png, image/jpeg, image/webp, application/problem+json")
+            conexao.setRequestProperty("Authorization", "Bearer $acesso")
+            val status = conexao.responseCode
+            if (status !in 200..299) {
+                val problema = runCatching {
+                    conexao.errorStream?.bufferedReader(Charsets.UTF_8)?.use { JSONObject(it.readText()) }
+                }.getOrNull()
+                val detalhe = problema?.optString("detail")?.takeIf { it.isNotBlank() }
+                throw FalhaApi(status, mensagemPerfil = detalhe.takeIf { status in setOf(400, 401, 403, 404, 409, 410, 422, 429, 502, 503) })
+            }
+            val tipo = conexao.contentType?.substringBefore(';')?.trim()?.lowercase()
+            if (tipo !in setOf("image/png", "image/jpeg", "image/webp")) {
+                throw FalhaApi(502, mensagemPerfil = "O backend não retornou uma imagem válida do QR Code PIX.")
+            }
+            val imagem = conexao.inputStream.use { entrada ->
+                val buffer = ByteArray(8_192)
+                val saida = java.io.ByteArrayOutputStream()
+                while (true) {
+                    val lidos = entrada.read(buffer)
+                    if (lidos < 0) break
+                    if (saida.size() + lidos > 1_000_000) {
+                        throw FalhaApi(502, mensagemPerfil = "A imagem do QR Code PIX excede o limite permitido.")
+                    }
+                    saida.write(buffer, 0, lidos)
+                }
+                saida.toByteArray()
+            }
+            if (imagem.isEmpty()) {
+                throw FalhaApi(502, mensagemPerfil = "A imagem do QR Code PIX está vazia ou excede o limite permitido.")
+            }
+            imagem
+        }
     }
 
     override fun consultarCadastro(acesso: String) =

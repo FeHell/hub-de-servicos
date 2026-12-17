@@ -6,7 +6,8 @@ import br.com.hubdeservicos.android.R
 import br.com.hubdeservicos.android.auth.CadastroUsuario
 
 internal class PendenciasCadastroView(
-    context: Context, perfil: CadastroUsuario?, habilitado: Boolean, abrir: () -> Unit
+    context: Context, perfil: CadastroUsuario?, habilitado: Boolean, abrir: () -> Unit,
+    mostrarAcao: Boolean = true
 ) : LinearLayout(context) {
     init {
         orientation = VERTICAL
@@ -26,12 +27,14 @@ internal class PendenciasCadastroView(
                 adicionar(context.texto("• " + context.getString(rotulo), 14, R.color.gastro_texto), 6)
             }
         }
-        val acao = when {
-            perfil == null -> R.string.tentar_novamente
-            pendencias.isEmpty() -> R.string.perfil_editar
-            else -> R.string.perfil_continuar
+        if (mostrarAcao) {
+            val acao = when {
+                perfil == null -> R.string.tentar_novamente
+                pendencias.isEmpty() -> R.string.perfil_editar
+                else -> R.string.perfil_continuar
+            }
+            val botao = context.botaoCadastro(acao, habilitado, principal = false, acao = abrir)
+            adicionar(botao, if (perfil == null || pendencias.isNotEmpty()) 10 else 0)
         }
-        val botao = context.botaoCadastro(acao, habilitado, principal = false, acao = abrir)
-        adicionar(botao, if (perfil == null || pendencias.isNotEmpty()) 10 else 0)
     }
 }

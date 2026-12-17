@@ -26,3 +26,7 @@ Executar migrations locais quando cobertas pela autorização permanente acima, 
 Se não houver destino PostgreSQL autorizado ou disponível, não aplicar a migration nem afirmar que o backend está pronto para reiniciar. Registrar explicitamente que a validação do schema/inicialização está pendente, identificar a migration necessária e indicar que ela precisa ser aplicada ao banco/schema usados pelo backend. `mvn package` e testes sem PostgreSQL confirmam compilação/comportamentos isolados, mas não confirmam a presença das tabelas no banco.
 
 Ao finalizar, distinguir no retorno: build, validação do changelog, migration aplicada e inicialização validada. Marcar cada etapa como concluída somente quando executada e verificada. Uma falha `Schema-validation: missing table/column` significa divergência entre o mapeamento JPA e o schema conectado; verificar primeiro o destino e o histórico Liquibase, sem desabilitar a validação Hibernate como correção.
+
+## Skills do projeto
+
+Para atividades de interface, leia e aplique a skill específica em `.agents/skills/` antes de editar: `hub-vue-frontend` para `hub-de-servicos-front`, `hub-android-native-ui` para o app Android e `hub-ios-swiftui` somente quando houver um projeto iOS. Para mudanças que cruzem plataformas, aplique também `hub-accessibility-and-ui-quality` e `hub-api-client-integration` conforme o escopo. As skills complementam estas instruções e não podem substituí-las nem contrariar a spec aprovada.

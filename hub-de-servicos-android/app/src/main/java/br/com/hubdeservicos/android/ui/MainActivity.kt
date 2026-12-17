@@ -203,8 +203,8 @@ class MainActivity : Activity() {
             Tela.HOME -> {
                 val usuario = requireNotNull(estado.usuario)
                 conteudo.adicionar(marca(true))
-                conteudo.adicionar(HomeView(this, usuario, estado, model::abrirPerfil, ::confirmarSaida,
-                    model::selecionarPapel, situacaoLocalizacao, localizacao::atualizar, model::mudarTela), 22)
+                conteudo.adicionar(HomeView(this, usuario, estado, model::abrirPerfil,
+                    situacaoLocalizacao, localizacao::atualizar, model::mudarTela), 22)
                 if (mudouTela) conteudo.post {
                     val atual = estadoExibido
                     if (visivel && atual?.tela == Tela.HOME && atual.usuario?.id == usuario.id)
@@ -217,16 +217,20 @@ class MainActivity : Activity() {
             }
             Tela.CARTAO_CREDITO -> {
                 conteudo.adicionar(marca(true))
+                val rotuloVoltarCartao = when (estado.retornoCartao) {
+                    Tela.ENCONTRAR_TRABALHADOR -> R.string.voltar_anuncio
+                    Tela.PERFIL -> R.string.voltar_cadastro
+                    else -> R.string.perfil_voltar
+                }
                 val formulario = CartaoCreditoView(this, estado, model::adicionarCartao, model::excluirCartao,
-                    model::fecharCartaoCredito,
-                    if (estado.retornoCartao == Tela.ENCONTRAR_TRABALHADOR) R.string.voltar_anuncio
-                    else R.string.perfil_voltar)
+                    model::fecharCartaoCredito, rotuloVoltarCartao)
                 formularioCartao = formulario
                 conteudo.adicionar(formulario, 22)
             }
             Tela.PERFIL -> {
                 conteudo.adicionar(marca(true))
-                conteudo.adicionar(CadastroView(this, estado, model, model::consultarCep), 22)
+                conteudo.adicionar(CadastroView(this, estado, model, model::consultarCep,
+                    ::confirmarSaida), 22)
             }
             Tela.ENCONTRAR_TRABALHADOR -> {
                 conteudo.adicionar(marca(true))
@@ -238,13 +242,16 @@ class MainActivity : Activity() {
                     conteudo.adicionar(EncontrarTrabalhadorView(this, estado, model::fecharEncontrarTrabalhador,
                         model::guardarRascunhoAnuncio, model::abrirCadastroCartaoDoAnuncio,
                         model::abrirPerfilParaPagamento, model::pagarAnuncio,
-                        model::consultarPagamentoAnuncio, model::alterarFormaPagamentoAnuncio), 22)
+                        model::consultarPagamentoAnuncio, model::alterarFormaPagamentoAnuncio,
+                        model::carregarQrCodePix), 22)
                 }
             }
             Tela.LOCALIZACAO_VAGA -> {
                 conteudo.adicionar(marca(true))
+                val rotuloVoltarMapa = if (estado.retornoLocalizacao == Tela.PERFIL)
+                    R.string.voltar_cadastro else R.string.perfil_voltar
                 val mapa = LocalizacaoVagaView(this, estado, model::fecharLocalizacaoVaga,
-                    model::salvarLocalizacaoVaga)
+                    model::salvarLocalizacaoVaga, rotuloVoltarMapa)
                 telaLocalizacao = mapa
                 conteudo.adicionar(mapa, 22)
             }

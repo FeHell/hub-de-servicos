@@ -24,6 +24,7 @@ public final class PagamentoAnuncioDTO {
             @NotNull Boolean banner,
             @NotNull Integer periodosBanner,
             LocalDateTime inicioBanner,
+            @NotNull @Size(min = 1, max = 31) List<@NotNull @Valid JornadaTrabalhoDTO> jornadas,
             @NotBlank @Pattern(regexp = "card_[A-Za-z0-9_-]{1,74}") String cartaoId) {
     }
 

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -59,6 +60,24 @@ public class PagamentoPixAppController {
             throw erro;
         } catch (RuntimeException erro) {
             LOG.error("Erro não tratado ao consultar cobrança PIX. referencia={}", id, erro);
+            throw erro;
+        }
+    }
+
+    @GetMapping(value = "/{id}/qrcode", produces = {
+            MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_JPEG_VALUE, "image/webp" })
+    public ResponseEntity<byte[]> carregarQrCode(@AuthenticationPrincipal IdentidadeJwtVO identidade,
+            @PathVariable UUID id) {
+        try {
+            var imagem = pagamentos.carregarImagemQrPix(identidade, id);
+            return ResponseEntity.ok().contentType(imagem.tipo()).cacheControl(CacheControl.noStore())
+                    .header("X-Content-Type-Options", "nosniff").body(imagem.bytes());
+        } catch (ResponseStatusException erro) {
+            LOG.warn("Carregamento de QR Code PIX recusado pelo backend. referencia={} http={} detalhe={}",
+                    id, erro.getStatusCode().value(), erro.getReason());
+            throw erro;
+        } catch (RuntimeException erro) {
+            LOG.error("Erro não tratado ao carregar QR Code PIX. referencia={}", id, erro);
             throw erro;
         }
     }

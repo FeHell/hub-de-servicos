@@ -1,6 +1,10 @@
 package br.com.hubdeservicos.android.auth
 
+import br.com.hubdeservicos.android.ui.JornadaTrabalho
+import br.com.hubdeservicos.android.ui.ModalidadeJornada
 import java.net.ServerSocket
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
@@ -39,6 +43,14 @@ class PagamentoPixApiTest {
                             assertTrue(!pedido.has("documento"))
                             assertTrue(!pedido.has("cartaoId"))
                             assertEquals(1, pedido.getJSONArray("datasPush").length())
+                            val jornadas = pedido.getJSONArray("jornadas")
+                            assertEquals(1, jornadas.length())
+                            val jornada = jornadas.getJSONObject(0)
+                            assertEquals("DATA_ESPECIFICA", jornada.getString("modalidade"))
+                            assertEquals("2026-12-20", jornada.getString("dataInicio"))
+                            assertTrue(jornada.isNull("dataFim"))
+                            assertEquals("09:00", jornada.getString("horaInicio"))
+                            assertEquals("17:00", jornada.getString("horaFim"))
                         } else {
                             assertEquals("GET /api/v1/app/anuncios/pagamentos/pix/$id", caminho)
                         }
@@ -57,7 +69,9 @@ class PagamentoPixApiTest {
                 val pedido = PedidoPagamentoPix(id,
                     vagas = setOf("GARCOM"), vagasPersonalizadas = emptyList(), push = true,
                     datasPush = listOf(java.time.LocalDateTime.of(2026, 12, 20, 12, 0)),
-                    banner = false, periodosBanner = 0, inicioBanner = null)
+                    banner = false, periodosBanner = 0, inicioBanner = null,
+                    jornadas = listOf(JornadaTrabalho(ModalidadeJornada.DATA_ESPECIFICA,
+                        LocalDate.of(2026, 12, 20), null, LocalTime.of(9, 0), LocalTime.of(17, 0))))
                 val criado = api.pagarAnuncioPix("jwt", pedido)
                 val consultado = api.consultarPagamentoPix("jwt", id)
                 assertEquals(FormaPagamentoAnuncio.PIX, criado.formaPagamento)

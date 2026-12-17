@@ -18,13 +18,15 @@ public class PagamentoAnuncioPixPersistencia {
     private final PagamentoAnuncioPixRepository pagamentos;
     private final PagamentoAnuncioRepository pagamentosCartao;
     private final UsuarioRepository usuarios;
+    private final ContratacaoOportunidadeService contratacoes;
 
     public PagamentoAnuncioPixPersistencia(PagamentoAnuncioPixRepository pagamentos,
             PagamentoAnuncioRepository pagamentosCartao,
-            UsuarioRepository usuarios) {
+            UsuarioRepository usuarios, ContratacaoOportunidadeService contratacoes) {
         this.pagamentos = pagamentos;
         this.pagamentosCartao = pagamentosCartao;
         this.usuarios = usuarios;
+        this.contratacoes = contratacoes;
     }
 
     @Transactional
@@ -106,6 +108,9 @@ public class PagamentoAnuncioPixPersistencia {
         var pagamento = pagamentos.findById(id).orElseThrow();
         pagamento.atualizarSituacao(status, idPedido, idCobranca, idTransacao, endToEndId,
                 statusPedido, statusCobranca, qrCode, qrCodeUrl, expiraEm, mensagem, eventoId, agora);
+        if ("PAGO".equals(status)) {
+            contratacoes.confirmarPix(pagamento, agora);
+        }
         return pagamento;
     }
 

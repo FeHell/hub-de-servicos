@@ -169,7 +169,10 @@ class PagamentoPixAppPostgresTest {
         return Map.of("idempotencia", idempotencia, "vagas", List.of("GARCOM"),
                 "vagasPersonalizadas", List.of(), "push", true,
                 "datasPush", List.of(data.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)),
-                "banner", false, "periodosBanner", 0);
+                "banner", false, "periodosBanner", 0,
+                "jornadas", List.of(Map.of("modalidade", "DATA_ESPECIFICA",
+                        "dataInicio", data.toLocalDate().plusDays(1).toString(),
+                        "horaInicio", "10:00", "horaFim", "12:00")));
     }
 
     private ContaBean contaEmpresa() throws Exception {

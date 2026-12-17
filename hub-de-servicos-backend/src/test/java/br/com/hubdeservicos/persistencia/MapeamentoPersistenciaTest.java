@@ -46,7 +46,7 @@ class MapeamentoPersistenciaTest {
                 .run(contexto -> {
                     assertThat(contexto).hasNotFailed();
                     var metamodelo = contexto.getBean(EntityManagerFactory.class).getMetamodel();
-                    assertThat(metamodelo.getEntities()).hasSize(28);
+                    assertThat(metamodelo.getEntities()).hasSize(32);
                     assertThat(metamodelo.entity(RecebedorExternoEntity.class).getIdType().getJavaType())
                             .isEqualTo(RecebedorExternoEntity.Chave.class);
                     assertThat(metamodelo.entity(MunicipioEntity.class).getIdType().getJavaType())

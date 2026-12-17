@@ -74,6 +74,8 @@ data class Estado(
     val retornoCartao: Tela? = null,
     // Tela anterior ao cadastro aberto porque falta o endereço de cobrança.
     val retornoPerfil: Tela? = null,
+    // Tela de origem ao abrir o mapa da vaga a partir do cadastro.
+    val retornoLocalizacao: Tela? = null,
     // Ponto escolhido no mapa para a vaga e salvo no perfil do usuário Empresa.
     val localizacaoVaga: LocalizacaoVaga? = null
 ) {
@@ -102,6 +104,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
                         private val buscarTokenPush: (((String) -> Unit) -> Unit) = {}) {
     private val fila = Executors.newSingleThreadExecutor()
     private val filaCep = Executors.newSingleThreadExecutor()
+    private val filaQrPix = Executors.newSingleThreadExecutor()
     private val viaCep = ViaCep()
     private val principal = Handler(Looper.getMainLooper())
     private var observador: ((Estado) -> Unit)? = null
@@ -266,15 +269,18 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     fun fecharCartaoCredito() {
         if (estado.carregando || estado.tela != Tela.CARTAO_CREDITO) return
         val retorno = estado.retornoCartao
-        if (retorno == Tela.ENCONTRAR_TRABALHADOR) {
-            atualizar(estado.copy(tela = retorno, retornoCartao = null, cartoes = emptyList(),
-                cartoesCarregados = false, mensagem = null, erro = null, erroPerfil = null))
-            executar(cadastral = true) {
-                val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
-                estado.copy(cartoes = cartoes, cartoesCarregados = true, carregando = false)
+        when (retorno) {
+            Tela.ENCONTRAR_TRABALHADOR -> {
+                atualizar(estado.copy(tela = retorno, retornoCartao = null, cartoes = emptyList(),
+                    cartoesCarregados = false, mensagem = null, erro = null, erroPerfil = null))
+                executar(cadastral = true) {
+                    val cartoes = sessao.autenticado { apiCredenciamento.listarCartoes(it) }
+                    estado.copy(cartoes = cartoes, cartoesCarregados = true, carregando = false)
+                }
             }
-        } else {
-            atualizar(estado.copy(tela = Tela.HOME, retornoCartao = null))
+            Tela.PERFIL -> atualizar(estado.copy(tela = Tela.PERFIL, retornoCartao = null,
+                cartoes = emptyList(), cartoesCarregados = false, mensagem = null, erro = null, erroPerfil = null))
+            else -> atualizar(estado.copy(tela = Tela.HOME, retornoCartao = null))
         }
     }
 
@@ -308,15 +314,15 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         }
     }
 
-    fun abrirLocalizacaoVaga() {
+    fun abrirLocalizacaoVaga(retorno: Tela? = null) {
         if (estado.carregando || !estado.podeAcessar(Tela.LOCALIZACAO_VAGA)) return
-        atualizar(estado.copy(tela = Tela.LOCALIZACAO_VAGA,
+        atualizar(estado.copy(tela = Tela.LOCALIZACAO_VAGA, retornoLocalizacao = retorno,
             carregando = false, mensagem = null, erro = null, erroPerfil = null))
     }
 
     fun fecharLocalizacaoVaga() {
         if (estado.tela == Tela.LOCALIZACAO_VAGA) {
-            atualizar(estado.copy(tela = Tela.HOME))
+            atualizar(estado.copy(tela = estado.retornoLocalizacao ?: Tela.HOME, retornoLocalizacao = null))
         }
     }
 
@@ -329,22 +335,26 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     // Mostra a Home imediatamente e persiste no perfil; em caso de falha a Home exibe o erro.
     fun salvarLocalizacaoVaga(localizacao: LocalizacaoVaga) {
         if (estado.tela != Tela.LOCALIZACAO_VAGA) return
-        atualizar(estado.copy(tela = Tela.HOME, localizacaoVaga = localizacao, carregando = false,
-            mensagem = null, erro = null, erroPerfil = null))
+        val retorno = estado.retornoLocalizacao ?: Tela.HOME
+        atualizar(estado.copy(tela = retorno, retornoLocalizacao = null, localizacaoVaga = localizacao,
+            carregando = false, mensagem = null, erro = null, erroPerfil = null))
         executar(cadastral = true) {
             val perfil = sessao.autenticado { apiPerfil.salvarLocalizacaoVaga(it, localizacao) }
-            estado.copy(perfil = perfil, localizacaoVaga = perfil.localizacaoVaga)
+            estado.copy(perfil = perfil, localizacaoVaga = perfil.localizacaoVaga, carregando = false)
         }
     }
 
     // Atualiza o rascunho local sem notificar a tela: a própria view já reflete a escolha.
     internal fun guardarRascunhoAnuncio(rascunho: RascunhoAnuncio) {
         val anterior = estado.anuncio
-        val alterado = rascunho.copy(idempotenciaPagamento = anterior.idempotenciaPagamento) != anterior
-        val situacao = estado.pagamentoAnuncio?.status
+        val alterado = rascunho.copy(idempotenciaPagamento = anterior.idempotenciaPagamento,
+            etapaAtual = anterior.etapaAtual) != anterior
+        val pagamento = estado.pagamentoAnuncio
+        val situacao = pagamento?.status
         val pagamentoEmAberto = situacao in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
+        val mesmaFormaPagamento = pagamento?.formaPagamento == rascunho.formaPagamento
         estado = estado.copy(
-            anuncio = rascunho.copy(idempotenciaPagamento = if (pagamentoEmAberto)
+            anuncio = rascunho.copy(idempotenciaPagamento = if (pagamentoEmAberto && mesmaFormaPagamento)
                 anterior.idempotenciaPagamento ?: estado.pagamentoAnuncio?.id else if (alterado) null
                 else anterior.idempotenciaPagamento),
             pagamentoAnuncio = if (alterado && !pagamentoEmAberto) null else estado.pagamentoAnuncio
@@ -357,9 +367,13 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             || !rascunho.podeContinuar(estado.perfil?.documentoPagador)
             || estado.perfil?.enderecoCobranca?.valido() != true) return
         if (estado.pagamentoAnuncio?.status == "PAGO") return
-        val statusAtual = estado.pagamentoAnuncio?.status
-        val chaveExistente = estado.anuncio.idempotenciaPagamento ?: rascunho.idempotenciaPagamento
-        val idempotencia = if (statusAtual in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO"))
+        val pagamentoAtual = estado.pagamentoAnuncio
+        val pagamentoAbertoMesmaForma = pagamentoAtual != null &&
+            pagamentoAtual.formaPagamento == rascunho.formaPagamento &&
+            pagamentoAtual.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
+        val chaveExistente = if (pagamentoAtual?.formaPagamento == rascunho.formaPagamento)
+            estado.anuncio.idempotenciaPagamento ?: rascunho.idempotenciaPagamento else null
+        val idempotencia = if (pagamentoAbertoMesmaForma)
             chaveExistente ?: estado.pagamentoAnuncio?.id ?: UUID.randomUUID().toString()
         else UUID.randomUUID().toString()
         val preparado = rascunho.copy(idempotenciaPagamento = idempotencia)
@@ -376,13 +390,14 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
                         banner = preparado.banner,
                         periodosBanner = preparado.periodosBanner,
                         inicioBanner = preparado.inicioBanner,
-                        cartaoId = requireNotNull(preparado.cartaoId)
+                        cartaoId = requireNotNull(preparado.cartaoId),
+                        jornadas = preparado.jornadas
                     ))
                 }
                 FormaPagamentoAnuncio.PIX -> {
                     val pix = PedidoPagamentoPix(idempotencia,
                         preparado.vagas, preparado.vagasPersonalizadas, preparado.push, preparado.datasPush,
-                        preparado.banner, preparado.periodosBanner, preparado.inicioBanner)
+                        preparado.banner, preparado.periodosBanner, preparado.inicioBanner, preparado.jornadas)
                     sessao.autenticado { apiAnuncio.pagarAnuncioPix(it, pix) }
                 }
             }
@@ -418,27 +433,32 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         val pixAberto = pagamento?.formaPagamento == FormaPagamentoAnuncio.PIX &&
             pagamento.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
         if (pixAberto && novaForma == FormaPagamentoAnuncio.CARTAO_CREDITO) {
-            executar(cadastral = true, operacaoPagamentoAnuncio = true) {
-                val confirmado = sessao.autenticado {
-                    apiAnuncio.cancelarPagamentoPix(it, pagamento!!.id)
-                }
-                if (confirmado.status == "PAGO") {
-                    estado.copy(pagamentoAnuncio = confirmado, tela = Tela.CELEBRACAO_PAGAMENTO,
-                        carregando = false, erro = null, erroPerfil = null)
-                } else if (confirmado.status in setOf("CANCELADO", "EXPIRADO", "RECUSADO", "ERRO")) {
-                    estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
-                        idempotenciaPagamento = null), pagamentoAnuncio = null,
-                        carregando = false, erro = null, erroPerfil = null)
-                } else {
-                    estado.copy(pagamentoAnuncio = confirmado, carregando = false,
-                        erroPerfil = "O PIX ainda não foi encerrado. Consulte o status e tente trocar novamente.")
-                }
-            }
+            atualizar(estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
+                idempotenciaPagamento = null),
+                erro = null, erroPerfil = null))
             return
         }
         if (pagamento?.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")) return
         atualizar(estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
             idempotenciaPagamento = null), pagamentoAnuncio = null, erro = null, erroPerfil = null))
+    }
+
+    fun carregarQrCodePix(idPagamento: String, aoCarregar: (ByteArray?) -> Unit) {
+        val pagamentoAtual = estado.pagamentoAnuncio
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || pagamentoAtual?.id != idPagamento ||
+            pagamentoAtual.formaPagamento != FormaPagamentoAnuncio.PIX) return
+        filaQrPix.execute {
+            val imagem = runCatching {
+                sessao.autenticado { apiAnuncio.carregarQrCodePix(it, idPagamento) }
+            }.getOrNull()
+            principal.post {
+                val pagamentoVisivel = estado.pagamentoAnuncio
+                if (estado.tela == Tela.ENCONTRAR_TRABALHADOR && pagamentoVisivel?.id == idPagamento &&
+                    pagamentoVisivel.formaPagamento == FormaPagamentoAnuncio.PIX) {
+                    aoCarregar(imagem)
+                }
+            }
+        }
     }
 
     private fun podeEditarCredenciamento() = estado.tela == Tela.CREDENCIAMENTO &&
@@ -565,9 +585,12 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
             perfil = estado.perfil?.copy(documentoPagador = documentoPagador))
     }
 
-    fun selecionarPapel(papel: PapelUsuario, selecionado: Boolean) = executar(cadastral = true) {
-        val atual = sessao.autenticado { apiPerfil.selecionarPapel(it, papel, selecionado) }
-        estadoComPerfil(Tela.HOME, atual)
+    fun selecionarPapel(papel: PapelUsuario, selecionado: Boolean) {
+        val telaAtual = estado.tela
+        executar(cadastral = true) {
+            val atual = sessao.autenticado { apiPerfil.selecionarPapel(it, papel, selecionado) }
+            estadoComPerfil(if (telaAtual == Tela.PERFIL) Tela.PERFIL else Tela.HOME, atual)
+        }
     }
 
     internal fun pesquisarMunicipios(idUsuario: String, termo: String, receber: (List<Municipio>?) -> Unit) {

@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.http.HttpClient;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +38,9 @@ public class ClientePedidosPagarme {
     private static final Pattern IDENTIFICADOR_PAGARME = Pattern.compile("(?i)\\b(?:cus|card|token|or)_[A-Za-z0-9_-]{8,}\\b");
     private static final Pattern CHAVE_PAGARME = Pattern.compile("(?i)\\b(?:sk|pk)_(?:test_)?[A-Za-z0-9_-]+\\b");
     private static final Pattern CARTAO_ID = Pattern.compile("card_[A-Za-z0-9_-]{1,74}");
+    private static final Pattern QR_CODE_PATH = Pattern.compile(
+            "/core/(?:v1|v5)/transactions/(tran_[A-Za-z0-9_-]{8,74})/qrcode(?:\\.png)?");
+    private static final int LIMITE_IMAGEM_QR_BYTES = 1_000_000;
     private final RestClient cliente;
     private final ObjectMapper json;
 
@@ -213,6 +217,110 @@ public class ClientePedidosPagarme {
         }
         return cobrancaPix(requisitar(conta, HttpMethod.GET, "/charges/"
                 + UriUtils.encodePathSegment(idCobranca, StandardCharsets.UTF_8), null, null));
+    }
+
+    public ImagemQrPix carregarImagemQrPix(ContaVO conta, String urlQrCode, String idTransacao) {
+        if (idTransacao == null || !idTransacao.matches("tran_[A-Za-z0-9_-]{8,74}")) {
+            throw new FalhaPagarme(422, "A transação PIX não tem identificador válido para carregar o QR Code.");
+        }
+        List<URI> candidatas = new ArrayList<>();
+        if (urlQrCode != null && !urlQrCode.isBlank()) {
+            try {
+                candidatas.add(validarUrlQrPix(URI.create(urlQrCode), idTransacao));
+            } catch (IllegalArgumentException ignorado) {
+                // O caminho armazenado pode ser legado; abaixo tentamos os endpoints oficiais pelo ID seguro.
+            }
+        }
+        candidatas.add(URI.create(ORIGEM + "/transactions/" + idTransacao + "/qrcode"));
+        candidatas.add(URI.create("https://api.pagar.me/core/v1/transactions/" + idTransacao + "/qrcode.png"));
+
+        FalhaPagarme ultimaFalha = null;
+        for (URI candidata : candidatas.stream().distinct().toList()) {
+            try {
+                return buscarImagemQr(conta, candidata, idTransacao);
+            } catch (FalhaPagarme erro) {
+                ultimaFalha = erro;
+                if (erro.getStatusHttp() != 404 && erro.getStatusHttp() != 405) throw erro;
+            }
+        }
+        if (ultimaFalha != null) throw ultimaFalha;
+        throw new FalhaPagarme(502, "Pagar.me não retornou a imagem do QR Code PIX.");
+    }
+
+    private ImagemQrPix buscarImagemQr(ContaVO conta, URI inicial, String idTransacao) {
+        URI uri = validarUrlQrPix(inicial, idTransacao);
+        for (int redirecionamentos = 0; redirecionamentos <= 3; redirecionamentos++) {
+            QrResposta resposta;
+            try {
+                resposta = cliente.get().uri(uri)
+                        .headers(conta::aplicarAutenticacao)
+                        .accept(MediaType.IMAGE_PNG, MediaType.IMAGE_JPEG,
+                                MediaType.parseMediaType("image/webp"))
+                        .exchange((requisicao, retorno) -> {
+                            int status = retorno.getStatusCode().value();
+                            if (retorno.getStatusCode().is3xxRedirection()) {
+                                return new QrResposta(status, retorno.getHeaders().getLocation(),
+                                        retorno.getHeaders().getContentType(), new byte[0]);
+                            }
+                            long tamanho = retorno.getHeaders().getContentLength();
+                            if (tamanho > LIMITE_IMAGEM_QR_BYTES) {
+                                throw new FalhaPagarme(502, "A imagem de QR Code excedeu o limite permitido.");
+                            }
+                            byte[] bytes = retorno.getBody().readNBytes(LIMITE_IMAGEM_QR_BYTES + 1);
+                            if (bytes.length > LIMITE_IMAGEM_QR_BYTES) {
+                                throw new FalhaPagarme(502, "A imagem de QR Code excedeu o limite permitido.");
+                            }
+                            return new QrResposta(status, null, retorno.getHeaders().getContentType(), bytes);
+                        });
+            } catch (FalhaPagarme erro) {
+                throw erro;
+            } catch (Exception erro) {
+                throw new FalhaPagarme(0, "Falha ao carregar a imagem do QR Code PIX.", null,
+                        "A conexão com Pagar.me não recebeu uma imagem confirmável.", null, erro);
+            }
+            if (resposta.status() >= 200 && resposta.status() < 300) {
+                MediaType tipo = resposta.tipo();
+                if (tipo == null || !"image".equalsIgnoreCase(tipo.getType())
+                        || resposta.bytes().length == 0) {
+                    throw new FalhaPagarme(502, "Pagar.me não retornou uma imagem válida do QR Code PIX.");
+                }
+                return new ImagemQrPix(resposta.bytes(), tipo);
+            }
+            if (resposta.status() >= 300 && resposta.status() < 400 && resposta.localizacao() != null) {
+                if (redirecionamentos == 3) {
+                    throw new FalhaPagarme(502, "A URL da imagem do QR Code excedeu o limite de redirecionamentos.");
+                }
+                try {
+                    uri = validarUrlQrPix(uri.resolve(resposta.localizacao()), idTransacao);
+                } catch (IllegalArgumentException erro) {
+                    throw new FalhaPagarme(502,
+                            "Pagar.me redirecionou a imagem do QR Code para um endereço não permitido.");
+                }
+                continue;
+            }
+            throw new FalhaPagarme(resposta.status(), "Pagar.me recusou o carregamento da imagem do QR Code PIX.");
+        }
+        throw new FalhaPagarme(502, "Não foi possível carregar a imagem do QR Code PIX.");
+    }
+
+    private static URI validarUrlQrPix(URI uri, String idTransacao) {
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || !"api.pagar.me".equalsIgnoreCase(uri.getHost())
+                || (uri.getPort() != -1 && uri.getPort() != 443) || uri.getRawUserInfo() != null
+                || uri.getRawFragment() != null || (uri.getRawQuery() != null
+                        && !"payment_method=pix".equals(uri.getRawQuery()))) {
+            throw new IllegalArgumentException("URL de QR Code PIX fora do domínio permitido.");
+        }
+        var correspondencia = QR_CODE_PATH.matcher(uri.getPath());
+        if (!correspondencia.matches() || !idTransacao.equals(correspondencia.group(1))) {
+            throw new IllegalArgumentException("Caminho de QR Code PIX inválido.");
+        }
+        return uri;
+    }
+
+    public record ImagemQrPix(byte[] bytes, MediaType tipo) {
+    }
+
+    private record QrResposta(int status, URI localizacao, MediaType tipo, byte[] bytes) {
     }
 
     public void atualizarEnderecoCobranca(ContaVO conta, String idCustomer, String idCartao,

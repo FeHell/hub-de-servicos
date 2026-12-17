@@ -57,6 +57,46 @@ export const rotulosEnum = {
     INACTIVE: 'Inativo',
     BLOCKED: 'Bloqueado',
   },
+  modalidadeJornada: {
+    DATA_ESPECIFICA: 'Data específica',
+    INTERVALO_DATAS: 'Intervalo de datas',
+  },
+  tipoServicoContratado: {
+    PUSH: 'Push',
+    BANNER: 'Banner',
+  },
+  situacaoExecucaoServico: {
+    PENDENTE: 'Pendente',
+    AGENDADO: 'Agendado',
+    EXECUTADO: 'Executado',
+    CANCELADO: 'Cancelado',
+  },
+  situacaoExecucaoAgregada: {
+    PENDENTE: 'Pendente',
+    AGENDADO: 'Agendado',
+    EXECUTADO: 'Executado',
+    CANCELADO: 'Cancelado',
+    MISTA: 'Mista',
+  },
+  situacaoPagamentoServico: {
+    PAGO: 'Pago',
+    ESTORNADO: 'Estornado',
+  },
+  formaPagamento: {
+    CARTAO: 'Cartão',
+    PIX: 'PIX',
+  },
+  statusPagamentoAnuncio: {
+    PROCESSANDO: 'Processando',
+    PENDENTE: 'Pendente',
+    PAGO: 'Pago',
+    RECUSADO: 'Recusado',
+    EXPIRADO: 'Expirado',
+    ESTORNADO: 'Estornado',
+    ERRO: 'Erro',
+    CANCELADO: 'Cancelado',
+    INDETERMINADO: 'Indeterminado',
+  },
   permissao: {
     PLATAFORMA_EMPRESA: 'Empresa',
     PLATAFORMA_TRABALHADOR: 'Trabalhador',

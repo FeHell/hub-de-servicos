@@ -21,7 +21,8 @@ import br.com.hubdeservicos.android.rede.ResultadoCep
 import br.com.hubdeservicos.android.rede.cepParaConsulta
 
 internal class CadastroView(context: Context, private val estado: Estado, private val model: AutenticacaoModel,
-                            private val consultarCep: (String, (ResultadoCep) -> Unit) -> Unit) :
+                            private val consultarCep: (String, (ResultadoCep) -> Unit) -> Unit,
+                            private val sair: () -> Unit) :
     LinearLayout(context) {
     private val habilitado = !estado.carregando
 
@@ -33,8 +34,46 @@ internal class CadastroView(context: Context, private val estado: Estado, privat
             Typeface.create("serif", Typeface.BOLD)).apply { isAccessibilityHeading = true })
         estado.mensagem?.let { mensagem(context.getString(it), R.color.gastro_oliva) }
         (estado.erroPerfil ?: estado.erro?.let(context::getString))?.let { mensagem(it, R.color.gastro_erro) }
+        if (estado.perfil == null || estado.perfil?.pendencias.orEmpty().isNotEmpty()) {
+            adicionar(PendenciasCadastroView(context, estado.perfil, !estado.carregando, abrir = {},
+                mostrarAcao = false), 12)
+        }
+        adicionar(PreferenciasHomeView(context, estado, model::selecionarPapel), 22)
         perfil()
+        if (estado.podeAcessar(Tela.CARTAO_CREDITO) || estado.podeAcessar(Tela.LOCALIZACAO_VAGA)) {
+            adicionar(context.texto(context.getString(R.string.perfil_empresa_secao), 19,
+                R.color.gastro_oliva, Typeface.DEFAULT_BOLD).apply { isAccessibilityHeading = true }, 24)
+            if (estado.podeAcessar(Tela.CARTAO_CREDITO)) {
+                adicionar(context.botaoCadastro(R.string.cartao_credito_titulo, habilitado, false) {
+                    model.abrirCartaoCredito(Tela.PERFIL)
+                }, 12)
+            }
+            if (estado.podeAcessar(Tela.LOCALIZACAO_VAGA)) {
+                adicionar(context.botaoCadastro(R.string.localizacao_vaga_botao, habilitado, false) {
+                    model.abrirLocalizacaoVaga(Tela.PERFIL)
+                }, 12)
+                estado.localizacaoVaga?.let { local ->
+                    adicionar(context.texto(
+                        context.getString(R.string.localizacao_vaga_resumo, resumirEndereco(local.rotulo)),
+                        14, R.color.gastro_texto_suave
+                    ).apply { maxLines = 2 }, 6)
+                }
+            }
+        }
         if (estado.carregando) adicionar(ProgressBar(context), 10)
+        adicionar(context.botaoCadastro(
+            if (estado.retornoPerfil == Tela.ENCONTRAR_TRABALHADOR) R.string.voltar_anuncio
+            else R.string.perfil_voltar, habilitado, false, model::voltarHome), 8)
+        adicionar(Button(context).apply {
+            setText(R.string.sair)
+            minimumHeight = context.dp(48)
+            isAllCaps = false
+            setTextColor(context.getColor(R.color.gastro_oliva))
+            background = context.acaoVisual(R.color.gastro_terracota_clara, 12)
+            isEnabled = habilitado
+            alpha = if (isEnabled) 1f else 0.55f
+            setOnClickListener { sair() }
+        }, 20)
     }
 
     private fun perfil() {
@@ -134,9 +173,6 @@ internal class CadastroView(context: Context, private val estado: Estado, privat
             esconderTeclado()
             model.salvarPerfil()
         }, 18)
-        adicionar(context.botaoCadastro(
-            if (estado.retornoPerfil == Tela.ENCONTRAR_TRABALHADOR) R.string.voltar_anuncio
-            else R.string.perfil_voltar, habilitado, false, model::voltarHome), 8)
     }
 
     private fun campo(rotulo: Int, tipo: Int, valor: String, limite: Int): EditText {

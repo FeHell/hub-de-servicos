@@ -17,16 +17,30 @@
    - PIX: atualização transacional para `PAGO` em `PagamentoAnuncioPixPersistencia.atualizarSituacao`, cobrindo consulta e webhook.
 8. Garantir que falha na contratação desfaça a confirmação local e que nova consulta/webhook repita a operação sem duplicar registros; registrar logs sem dados sensíveis.
 9. Criar controller e DTOs de leitura `GET /api/v1/app/oportunidades` e `GET /api/v1/app/oportunidades/{id}`, restritos a `EMPRESA`, ao usuário e à aplicação do token; liberar as rotas no `SegurancaWeb`.
-10. Android:
+10. Backend administrativo:
+    - criar `AdministracaoOportunidadeController` em `/api/v1/admin/marketing/oportunidades` e serviço com `@PreAuthorize("@acessoAdministrativo.plataforma(authentication)")`;
+    - implementar pesquisa paginada com `PaginaBean.requisicao`, ordenação `criadoEm DESC` e filtros por empresa, vaga, tipo de serviço, situação de execução, modalidade da jornada e período de criação em `America/Sao_Paulo`;
+    - implementar consultas em lote para vagas, jornadas e resumo dos serviços da página, evitando N+1;
+    - montar o detalhe completo com empresa, aplicação, vagas, localização, jornadas, serviços e pagamento (cartão ou PIX), sem expor `dados_anuncio` bruto;
+    - responder com `Cache-Control: no-store` e 404 para id inexistente.
+11. Front (`hub-de-servicos-front`):
+    - adicionar ao grupo Marketing o submenu "Oportunidades de trabalho" e a rota interna de detalhe;
+    - criar contratos, serviço HTTP e composable de pesquisa espelhando `usePesquisaUsuarios` (filtros na URL, página 20, proteção contra respostas fora de ordem, estados e paginação);
+    - criar `OportunidadesPesquisa.vue` com os filtros e colunas acordados, usando os componentes existentes e layout responsivo;
+    - criar `OportunidadeDetalhe.vue` com seções de oportunidade, empresa, vagas, localização, jornadas, serviços e pagamento completo, incluindo QR/código PIX recolhível e formatação `America/Sao_Paulo`/BRL;
+    - preservar filtros e página ao abrir/voltar do detalhe;
+    - adicionar testes Vitest de composable/páginas e manter `typecheck`, `lint`, `format:check` e `build`.
+12. Android:
     - modelar `ModalidadeJornada` e `JornadaTrabalho` com validação local equivalente;
     - adicionar lista de jornadas ao rascunho e validar em `podeContinuar`;
     - montar a seção "Jornada de trabalho" depois das vagas, com modal por modalidade, campos condicionais, limite de 31, remoção e dicas;
+    - apresentar o fluxo como três etapas "Trabalho", "Divulgação" e "Pagamento", com validação ao avançar, progresso acessível e rascunho preservado ao navegar para perfil/cartões;
     - enviar jornadas nos payloads de cartão e PIX e atualizar o rascunho;
     - centralizar a sugestão de agendamento de push e banner em agora + 10 minutos em `America/Sao_Paulo` (segundos zerados), usada ao ativar a modalidade e ao abrir novos seletores, sem sobrescrever escolhas existentes;
     - alterar o texto de `anuncio_confirmar` de "Continuar para o pagamento" para "Concluir", preservando estilo e comportamento;
     - atualizar testes unitários de rascunho/API, sugestão de horários e strings.
-11. Atualizar `MapeamentoPersistenciaTest` e o README do backend com o modelo, endpoints e regras.
-12. Executar validações da spec, registrar resultados em `validation.md` e revisar o plano com o responsável antes de qualquer implementação.
+13. Atualizar `MapeamentoPersistenciaTest`, o README do backend e a documentação do front quando aplicável.
+14. Executar validações da spec, registrar resultados em `validation.md` e revisar o plano durante a implementação autorizada pelo responsável.
 
 ## Decisões técnicas
 
@@ -37,7 +51,9 @@
 - A jornada é armazenada como data/horário locais em `America/Sao_Paulo`; agendamentos de serviço são armazenados como instantes (`TIMESTAMPTZ`).
 - A chave de unicidade de jornada é um SHA-256 canônico porque o PostgreSQL local é 12 e não possui `NULLS NOT DISTINCT`.
 - O botão "Concluir" mantém exatamente o mesmo handler e estados do botão atual; apenas o texto inicial muda.
-- Os novos endpoints de leitura já entregam o contrato para o futuro menu lateral, mas nenhuma tela nova é criada agora.
+- Os novos endpoints de leitura do app já entregam o contrato para o futuro menu lateral Android, mas nenhuma tela Android nova é criada agora.
+- O front administrativo usa endpoints próprios em `/api/v1/admin/marketing/oportunidades`, com permissão `PLATAFORMA_ADMINISTRAR`, e não os endpoints do app, que são limitados à empresa autenticada.
+- A pesquisa administrativa usa `exists` para filtrar tabelas filhas e carrega vagas, jornadas e resumos de serviços em lote pelos ids da página; a situação de execução é agregada e vira `MISTA` quando os serviços divergem.
 
 ## Arquivos previstos
 
@@ -47,8 +63,18 @@ Backend:
 - `entity/app/` e `repository/app/`: entidades e repositórios das quatro novas tabelas.
 - `service/app/PagamentoAnuncioService.java`, `PagamentoAnuncioPersistencia.java`, `PagamentoPixService.java`, `PagamentoAnuncioPixPersistencia.java`.
 - `controller/app/OportunidadeAppController.java`, `config/autenticacao/SegurancaWeb.java`.
+- `controller/administracao/AdministracaoOportunidadeController.java`, `service/administracao/AdministracaoOportunidadeService.java` (nome final conforme padrão do projeto), DTOs administrativos em `dto/administracao/` ou `dto/marketing/`.
+- Consultas de pesquisa/resumo em `repository/app/` ou repositório específico, com projeções para evitar N+1.
 - `resources/db/migration/anuncio/oportunidade-servicos-contratados.xml` e inclusão em `db.changelog-master.xml`.
 - `README.md`, testes unitários e de integração PostgreSQL e `MapeamentoPersistenciaTest`.
+
+Front (`hub-de-servicos-front`):
+- `src/app/router/menu.ts`.
+- `src/modules/marketing/contratos.ts` (ou contratos próprios de oportunidades).
+- `src/modules/marketing/services/oportunidadesApi.ts`.
+- `src/modules/marketing/composables/usePesquisaOportunidades.ts`.
+- `src/modules/marketing/pages/OportunidadesPesquisa.vue` e `OportunidadeDetalhe.vue`.
+- Testes Vitest dos contratos, composable e páginas.
 
 Android:
 - `ui/AnuncioVaga.kt`, `ui/EncontrarTrabalhadorView.kt`, `ui/AutenticacaoModel.kt`.
@@ -63,3 +89,6 @@ Android:
 - A confirmação PIX pode chegar por webhook e por consulta; ambas precisam da mesma proteção idempotente e transacional.
 - Pagamentos antigos sem jornadas no snapshot não podem quebrar a leitura/consulta; devem ser ignorados na materialização com log seguro.
 - O teste instrumentado Android pode continuar sujeito ao ANR de inicialização já observado; nesse caso o resultado deve ser registrado em `validation.md` sem alegar validação visual.
+- A pesquisa administrativa envolve tabelas filhas; consultas ingênuas podem gerar N+1 e paginação incorreta por `join` com duplicação. Usar `exists` nos filtros e carregamento em lote por ids da página.
+- O front atual não possui biblioteca de datas/valores; usar `Intl` nativo com `America/Sao_Paulo` e BRL para não adicionar dependência.
+- O detalhe exibe QR/código PIX persistidos em seção recolhível; não exibir `dados_anuncio` bruto nem qualquer segredo/credencial.

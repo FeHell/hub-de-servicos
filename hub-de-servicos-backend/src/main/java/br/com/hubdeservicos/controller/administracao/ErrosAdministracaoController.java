@@ -13,7 +13,7 @@ import org.springframework.web.ErrorResponseException;
 
 @RestControllerAdvice(assignableTypes = { AdministracaoPlataformaController.class,
         AdministracaoAplicacaoController.class, AdministracaoConfiguracaoController.class,
-        AdministracaoCredenciamentoController.class })
+        AdministracaoCredenciamentoController.class, AdministracaoOportunidadeController.class })
 public class ErrosAdministracaoController {
 
     @ExceptionHandler(ErrorResponseException.class)

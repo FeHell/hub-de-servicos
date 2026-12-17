@@ -54,4 +54,5 @@
     <include file="anuncio/pagamento-anuncio-cartao.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/pagamento-anuncio-pix.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/cancelamento-pagamento-pix.xml" relativeToChangelogFile="true"/>
+    <include file="anuncio/oportunidade-servicos-contratados.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

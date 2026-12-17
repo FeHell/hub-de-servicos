@@ -2,6 +2,7 @@ package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.dto.app.PagamentoPixDTO.Pedido;
 import br.com.hubdeservicos.dto.app.PagamentoPixDTO.Resposta;
+import br.com.hubdeservicos.dto.app.JornadaTrabalhoDTO;
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
@@ -31,6 +32,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -58,12 +60,13 @@ public class PagamentoPixService {
     private final PermissoesPlataformaService permissoes;
     private final ObjectMapper json;
     private final Clock relogio;
+    private final JornadaTrabalhoValidador jornadasValidador;
 
     public PagamentoPixService(UsuarioRepository usuarios, PagamentoAnuncioPixPersistencia persistencia,
             ParametrosAnuncioService parametros, AmbienteServicosService ambientes,
             AutenticacaoPagarme autenticacaoPagarme, ClientePedidosPagarme clientePagarme,
             AutenticacaoService autenticacao, PermissoesPlataformaService permissoes,
-            ObjectMapper json, Clock relogio) {
+            ObjectMapper json, Clock relogio, JornadaTrabalhoValidador jornadasValidador) {
         this.usuarios = usuarios;
         this.persistencia = persistencia;
         this.parametros = parametros;
@@ -74,6 +77,7 @@ public class PagamentoPixService {
         this.permissoes = permissoes;
         this.json = json;
         this.relogio = relogio;
+        this.jornadasValidador = jornadasValidador;
     }
 
     public Resposta gerar(IdentidadeJwtVO identidade, Pedido pedido) {
@@ -82,7 +86,8 @@ public class PagamentoPixService {
         if (pedido == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revise os dados da divulgação.");
         }
-        String hash = hash(pedido);
+        var jornadasValidadas = jornadasValidador.validar(pedido.jornadas());
+        String hash = hash(pedido, jornadasValidadas);
         var existente = persistencia.localizarPorIdempotencia(idUsuario, idAplicacao, pedido.idempotencia());
         if (existente.isPresent()) {
             validarMesmoConteudo(existente.get(), hash);
@@ -118,7 +123,8 @@ public class PagamentoPixService {
         }
 
         Instant agora = relogio.instant();
-        var snapshot = snapshot(pedido, dadosPreco.getHorasPorPeriodoBanner(), precoPush, precoBanner);
+        var snapshot = snapshot(pedido, jornadasValidadas, dadosPreco.getHorasPorPeriodoBanner(),
+                precoPush, precoBanner);
         var novo = new PagamentoAnuncioPixEntity(pedido.idempotencia(), idUsuario, idAplicacao, hash,
                 conta.getAmbiente().name(), total, precoPush, precoBanner, recebedor, snapshot,
                 agora.plusSeconds(EXPIRACAO_SEGUNDOS), agora);
@@ -156,24 +162,76 @@ public class PagamentoPixService {
         return responderExistente(pagamento);
     }
 
-    public Resposta cancelar(IdentidadeJwtVO identidade, UUID id) {
+    public ClientePedidosPagarme.ImagemQrPix carregarImagemQrPix(IdentidadeJwtVO identidade, UUID id) {
         UUID idUsuario = autorizar(identidade);
         var pagamento = persistencia.localizarPorId(id, idUsuario, identidade.getIdAplicacao())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Cobrança PIX não encontrada."));
+        if (!pagamento.aberto()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A imagem do QR Code só fica disponível enquanto a cobrança PIX estiver aberta.");
+        }
+        ContaVO conta = autenticacaoPagarme.selecionarConta();
+        validarAmbienteAtual(conta);
+        if (!pagamento.getAmbiente().equals(conta.getAmbiente().name())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "O ambiente global mudou desde a criação desta cobrança PIX.");
+        }
+        try {
+            return clientePagarme.carregarImagemQrPix(conta, pagamento.getQrCodeUrl(),
+                    pagamento.getIdTransacaoPagarme());
+        } catch (ClientePedidosPagarme.FalhaPagarme erro) {
+            LOG.error("Falha ao obter imagem do QR Code PIX. pagamento={} ambiente={} http={} codigo={} diagnostico={}",
+                    pagamento.getId(), pagamento.getAmbiente(), erro.getStatusHttp(), erro.getCodigo(),
+                    erro.getDiagnosticoSeguro(), erro);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Não foi possível carregar a imagem do QR Code PIX.");
+        }
+    }
+
+    public Resposta cancelar(IdentidadeJwtVO identidade, UUID id) {
+        UUID idUsuario = autorizar(identidade);
+        return cancelar(idUsuario, identidade.getIdAplicacao(), id);
+    }
+
+    public void cancelarPixAbertoEmSegundoPlano(UUID idUsuario, UUID idAplicacao) {
+        var pixAberto = persistencia.localizarAberto(idUsuario, idAplicacao);
+        if (pixAberto.isEmpty()) return;
+        UUID idPagamento = pixAberto.get().getId();
+        CompletableFuture.runAsync(() -> {
+            try {
+                Resposta resultado = cancelar(idUsuario, idAplicacao, idPagamento);
+                if (!encerrado(resultado.status())) {
+                    LOG.warn("Cancelamento automático do PIX não confirmado; ficará sujeito à expiração da Pagar.me. pagamento={} status={}",
+                            idPagamento, resultado.status());
+                }
+            } catch (ResponseStatusException erro) {
+                LOG.warn("Cancelamento automático do PIX não confirmado; ficará sujeito à expiração da Pagar.me. pagamento={} http={} detalhe={}",
+                        idPagamento, erro.getStatusCode().value(), erro.getReason());
+            } catch (RuntimeException erro) {
+                LOG.warn("Falha no cancelamento automático do PIX; a cobrança seguirá para expiração na Pagar.me. pagamento={} causa={}",
+                        idPagamento, erro.getClass().getSimpleName());
+            }
+        });
+    }
+
+    private Resposta cancelar(UUID idUsuario, UUID idAplicacao, UUID id) {
+        var pagamento = persistencia.localizarPorId(id, idUsuario, idAplicacao)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Cobrança PIX não encontrada."));
         if (encerrado(pagamento.getStatus())) return resposta(pagamento);
         if (!pagamento.getAmbiente().equals(ambientes.atual().name())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "O ambiente da cobrança mudou. Não é seguro trocar a forma de pagamento agora.");
+                    "O ambiente mudou; o cancelamento não foi tentado e a cobrança segue sujeita à expiração da Pagar.me.");
         }
         ContaVO conta = autenticacaoPagarme.selecionarConta();
         if (!conta.getAmbiente().name().equals(pagamento.getAmbiente())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A conta Pagar.me ativa não corresponde ao ambiente desta cobrança.");
+                    "A conta ativa não corresponde ao ambiente da cobrança; ela segue sujeita à expiração da Pagar.me.");
         }
         if (pagamento.getIdPedidoPagarme() == null || pagamento.getIdPedidoPagarme().isBlank()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ainda não foi possível confirmar o pedido PIX. Consulte novamente antes de trocar a forma de pagamento.");
+                    "O pedido PIX ainda não está disponível para cancelamento; a cobrança seguirá até expirar na Pagar.me.");
         }
 
         try {
@@ -207,13 +265,13 @@ public class PagamentoPixService {
                 return resposta(pagamento);
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A Pagar.me ainda não confirmou o encerramento do PIX. A forma de pagamento continua bloqueada.");
+                    "A Pagar.me ainda não confirmou o cancelamento; a cobrança permanecerá aberta até pagamento ou expiração automática.");
         } catch (ClientePedidosPagarme.FalhaPagarme erro) {
             LOG.error("Falha ao cancelar ou confirmar cobrança PIX para troca de método. id={} ambiente={} cobranca={} operacao={} http={} codigo={} diagnostico={}",
                     pagamento.getId(), pagamento.getAmbiente(), resumo(pagamento.getIdCobrancaPagarme()),
                     erro.getOperacao(), erro.getStatusHttp(), erro.getCodigo(), erro.getDiagnosticoSeguro(), erro);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Não foi possível confirmar o cancelamento do PIX. A forma de pagamento continua bloqueada.");
+                    "Não foi possível confirmar o cancelamento do PIX; a cobrança permanecerá sujeita à expiração automática.");
         }
     }
 
@@ -493,9 +551,18 @@ public class PagamentoPixService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Remova categorias de vaga vazias.");
         }
+        var rotulos = new java.util.HashSet<String>();
+        var todasVagas = java.util.stream.Stream.concat(pedido.vagas().stream(),
+                pedido.vagasPersonalizadas().stream());
+        if (todasVagas.map(PagamentoPixService::normalizar)
+                .map(valor -> valor.toLowerCase(Locale.ROOT))
+                .anyMatch(valor -> !rotulos.add(valor))) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Remova categorias de vaga duplicadas.");
+        }
     }
 
-    private String hash(Pedido pedido) {
+    private String hash(Pedido pedido, List<JornadaTrabalhoDTO> jornadas) {
         try {
             ObjectNode canonico = json.createObjectNode();
             canonico.put("idempotencia", pedido.idempotencia().toString());
@@ -510,6 +577,7 @@ public class PagamentoPixService {
             canonico.put("banner", pedido.banner());
             canonico.put("periodosBanner", pedido.periodosBanner());
             canonico.put("inicioBanner", pedido.inicioBanner() == null ? "" : pedido.inicioBanner().toString());
+            canonico.set("jornadas", JornadaTrabalhoValidador.jsonCanonico(json, jornadas));
             byte[] bytes = MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(canonico));
             return java.util.HexFormat.of().formatHex(bytes);
         } catch (Exception erro) {
@@ -517,7 +585,8 @@ public class PagamentoPixService {
         }
     }
 
-    private ObjectNode snapshot(Pedido pedido, int horasPorPeriodo, long precoPush, long precoBanner) {
+    private ObjectNode snapshot(Pedido pedido, List<JornadaTrabalhoDTO> jornadas, int horasPorPeriodo,
+            long precoPush, long precoBanner) {
         ObjectNode dados = json.createObjectNode();
         ArrayNode vagas = dados.putArray("vagas");
         pedido.vagas().stream().map(PagamentoPixService::normalizar).sorted().forEach(vagas::add);
@@ -530,6 +599,7 @@ public class PagamentoPixService {
         dados.put("banner", pedido.banner());
         dados.put("periodosBanner", pedido.periodosBanner());
         if (pedido.inicioBanner() != null) dados.put("inicioBanner", pedido.inicioBanner().toString());
+        dados.set("jornadas", JornadaTrabalhoValidador.jsonCanonico(json, jornadas));
         dados.put("horasPorPeriodoBanner", horasPorPeriodo);
         dados.put("precoPushPorDataCentavos", precoPush);
         dados.put("precoBannerPorPeriodoCentavos", precoBanner);

@@ -1,7 +1,6 @@
 package br.com.hubdeservicos.service.app;
 
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
-import br.com.hubdeservicos.repository.app.PagamentoAnuncioPixRepository;
 import br.com.hubdeservicos.repository.app.PagamentoAnuncioRepository;
 import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
 import java.time.Instant;
@@ -16,14 +15,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PagamentoAnuncioPersistencia {
     private final PagamentoAnuncioRepository pagamentos;
-    private final PagamentoAnuncioPixRepository pagamentosPix;
     private final UsuarioRepository usuarios;
+    private final ContratacaoOportunidadeService contratacoes;
 
     public PagamentoAnuncioPersistencia(PagamentoAnuncioRepository pagamentos,
-            PagamentoAnuncioPixRepository pagamentosPix, UsuarioRepository usuarios) {
+            UsuarioRepository usuarios, ContratacaoOportunidadeService contratacoes) {
         this.pagamentos = pagamentos;
-        this.pagamentosPix = pagamentosPix;
         this.usuarios = usuarios;
+        this.contratacoes = contratacoes;
     }
 
     @Transactional
@@ -32,13 +31,6 @@ public class PagamentoAnuncioPersistencia {
         var mesmaChave = pagamentos.findByIdUsuarioAndIdAplicacaoAndIdempotencia(
                 pagamento.getIdUsuario(), pagamento.getIdAplicacao(), pagamento.getIdempotencia());
         if (mesmaChave.isPresent()) return new Registro(mesmaChave.get(), false);
-        var pixAberto = pagamentosPix.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
-                pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
-                List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
-        if (pixAberto.isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cancele ou conclua o PIX atual antes de iniciar um pagamento com cartão.");
-        }
         var pagamentoAberto = pagamentos.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
                 pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
                 List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
@@ -64,6 +56,9 @@ public class PagamentoAnuncioPersistencia {
             String idPedido, String statusPedido, String mensagem, Instant agora) {
         var pagamento = pagamentos.findByIdAndIdUsuarioAndIdAplicacao(id, usuario, aplicacao).orElseThrow();
         pagamento.atualizarResultado(status, idPedido, statusPedido, mensagem, agora);
+        if ("PAGO".equals(status)) {
+            contratacoes.confirmarCartao(pagamento, agora);
+        }
         return pagamento;
     }
 }

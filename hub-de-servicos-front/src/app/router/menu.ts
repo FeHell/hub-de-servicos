@@ -71,6 +71,22 @@ export const gruposMenu: GrupoMenu[] = [
         ],
         permissao: administrar,
       },
+      {
+        nome: 'marketing-oportunidades',
+        caminho: 'marketing/oportunidades',
+        titulo: 'Oportunidades de trabalho',
+        icone: 'cadastros',
+        componente: () => import('@/modules/marketing/pages/OportunidadesPesquisa.vue'),
+        internas: [
+          {
+            nome: 'marketing-oportunidade-detalhe',
+            caminho: 'marketing/oportunidades/:id',
+            titulo: 'Detalhe da oportunidade',
+            componente: () => import('@/modules/marketing/pages/OportunidadeDetalhe.vue'),
+          },
+        ],
+        permissao: administrar,
+      },
     ],
   },
   {

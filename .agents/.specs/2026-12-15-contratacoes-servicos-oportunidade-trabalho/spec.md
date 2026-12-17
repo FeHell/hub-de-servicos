@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Centralizar a oportunidade de trabalho da empresa empregadora e registrar individualmente cada serviço contratado (cada envio de push pago e cada período de banner pago), vinculando-os ao pagamento que os confirmou. O Android passa a coletar a jornada de trabalho no formulário de anúncio, separada dos horários de disparo de push, e o botão "Continuar para o pagamento" passa a exibir "Concluir". Nenhuma contratação é considerada confirmada enquanto o backend não reconhecer o pagamento como `PAGO`.
+Centralizar a oportunidade de trabalho da empresa empregadora e registrar individualmente cada serviço contratado (cada envio de push pago e cada período de banner pago), vinculando-os ao pagamento que os confirmou. O Android passa a coletar a jornada de trabalho no formulário de anúncio, separada dos horários de disparo de push, e o botão "Continuar para o pagamento" passa a exibir "Concluir". Nenhuma contratação é considerada confirmada enquanto o backend não reconhecer o pagamento como `PAGO`. O front administrativo (`hub-de-servicos-front`) ganha, no menu Marketing, uma pesquisa paginada de oportunidades e uma tela de detalhe com todas as informações persistidas do fluxo.
 
 ## Regras de negócio
 
@@ -67,6 +67,46 @@ Centralizar a oportunidade de trabalho da empresa empregadora e registrar indivi
     - ao adicionar uma nova data de push, o seletor abre sugerindo agora + 10 minutos;
     - ao abrir o seletor de início do banner com valor já escolhido, preserva a escolha atual; sem escolha, sugere agora + 10 minutos.
     A sugestão evita divergência de relógio e erros de "data no passado" no backend, mas não substitui nem relaxa a validação atual, que continua exigindo data/hora futura truncada ao minuto. Escolhas já existentes do usuário não são sobrescritas.
+
+### Organização da tela "Encontrar trabalhador"
+
+- A tela Android é um fluxo de três etapas, com progresso visível e acessível: **Trabalho**, **Divulgação** e **Pagamento**.
+- **Trabalho** reúne categorias/vagas e a jornada de trabalho. A empresa pode revisar e remover jornadas; avançar exige ao menos uma jornada válida.
+- **Divulgação** contém somente push e banner, seus horários, duração e valores. Avançar exige ao menos um canal selecionado e os dados obrigatórios daquele canal.
+- **Pagamento** apresenta resumo conciso do anúncio, endereço/documento cadastral usado na cobrança, escolha de cartão ou PIX e o formulário/QR apropriado. O botão final é **Concluir** e só habilita quando os requisitos do método de pagamento estiverem atendidos.
+- Cada etapa mostra apenas seus próprios campos. Há ações Voltar/Continuar, e a etapa atual é preservada ao abrir Meu Cadastro ou a tela de cartões e ao retornar.
+- O rascunho completo (vagas, jornadas, divulgação, método e dados de pagamento já permitidos) permanece no estado existente; trocar de etapa não cria uma chamada de pagamento. Na etapa Pagamento, selecionar PIX cria a cobrança automaticamente quando jornada, divulgação, documento e endereço estiverem válidos; no cartão, a cobrança continua sendo solicitada em **Concluir**.
+- O resumo do total e o estado pendente/erro do pagamento permanecem visíveis na etapa Pagamento; não duplicar um formulário completo em uma única tela longa.
+- A navegação entre etapas segue acessível por TalkBack, com foco e rótulos compreensíveis; mudanças de etapa anunciam título/progresso e não dependem apenas de cor.
+- O modal de adicionar jornada usa título centralizado em negrito, espaçamento interno confortável, cartões de seleção para modalidade (sem radio button) e um switch para o horário final opcional.
+- A mudança de etapa desliza a concluída para a esquerda e a próxima entra pela direita; ao voltar, a direção se inverte. Se animações estiverem desativadas no Android, a troca ocorre sem animação.
+- Ao selecionar cartão com PIX aberto, a forma muda imediatamente. Ao enviar a cobrança com cartão, o backend tenta cancelar qualquer PIX aberto do mesmo usuário/aplicação em segundo plano; a tentativa não bloqueia a cobrança com cartão. Se o cancelamento falhar ou ficar inconclusivo, o PIX continua registrado como pendente para a Pagar.me expirar automaticamente; o cartão usa uma nova chave de idempotência. Se o provedor confirmar que o PIX foi pago antes de outro pagamento substituir seu estado visível, a tela de sucesso é exibida.
+- Ao selecionar PIX na etapa Pagamento, criar a cobrança automaticamente se os dados obrigatórios estiverem válidos e exibir o QR assim que o backend retornar a cobrança. O app carrega a imagem por endpoint autenticado do backend, que consulta a Pagar.me com a credencial do ambiente global ativo; o app não baixa a imagem diretamente do provedor. O endpoint verifica o dono/aplicação da cobrança, retorna a imagem sem cache e nunca expõe a chave secreta. Se a imagem falhar, manter o código copia e cola e informar a falha. Se nenhum dado de QR estiver disponível ainda, mostrar estado explícito de processamento. Se faltarem dados, manter PIX selecionado e indicar as pendências sem chamar o backend; ao tocar novamente em PIX depois de corrigir os dados, tentar gerar a cobrança.
+
+### Interface administrativa (`hub-de-servicos-front`)
+
+29. O grupo de menu "Marketing" ganha o submenu "Oportunidades de trabalho". A tela inicial da entrada é a pesquisa paginada; o detalhe é rota interna da mesma entrada, com retorno preservando filtros e página.
+30. A pesquisa segue o modelo paginado de `Cadastro/Usuários`: filtros aplicados refletidos na query string, página de tamanho 20, busca com proteção contra respostas fora de ordem, estados de carregamento/erro/vazio, botão "Limpar filtros", contagem total e paginação anterior/próxima.
+31. Filtros da pesquisa:
+    - empresa: texto livre que busca nome, login ou e-mail da empresa;
+    - vaga: texto livre que busca no rótulo das vagas da oportunidade;
+    - tipo de serviço: `PUSH` ou `BANNER`;
+    - situação de execução: `PENDENTE`, `AGENDADO`, `EXECUTADO` ou `CANCELADO`;
+    - modalidade da jornada: `DATA_ESPECIFICA` ou `INTERVALO_DATAS`;
+    - período de criação: data inicial e data final (ambas opcionais, inclusivas, interpretadas em `America/Sao_Paulo`).
+    Período com data inicial maior que a final é rejeitado no backend e no formulário.
+32. A listagem exibe as informações mais relevantes da oportunidade: data da contratação, empresa, vagas, resumo da jornada (quantidade e modalidades), resumo dos serviços (quantidades de push e banner), valor total, situação de execução e ação "Detalhar".
+33. A tela de detalhe exibe todas as informações persistidas do fluxo, sem expor segredos:
+    - oportunidade: identificador, datas de criação/atualização, empresa (nome, login, e-mail e telefone), aplicação;
+    - vagas (rótulo e se personalizada);
+    - localização copiada do perfil (latitude, longitude e rótulo), quando existente;
+    - jornadas (modalidade, datas, horários e data de criação);
+    - serviços individualmente (tipo, sequência, início/fim do agendamento, valor em centavos, situação do pagamento, situação de execução, criação/atualização);
+    - pagamento completo: forma (`CARTAO`/`PIX`), identificador, ambiente, status, valor total, preços unitários de push e banner, recebedor da plataforma, mensagem, criação/atualização e dados específicos do cartão (customer, cartão, bandeira, últimos quatro, pedido e status no provedor) ou do PIX (pedidos/cobrança/transação, end-to-end, status no provedor, expiração, QR Code, URL do QR e último evento) — QR/código em seção recolhível.
+    O JSON bruto `dados_anuncio` não é exibido, pois seus dados úteis já estão normalizados; documento de pagador PIX não é persistido nem exibido.
+34. Apenas usuários com a permissão `PLATAFORMA_ADMINISTRAR` (mesma do menu Marketing) acessam a pesquisa e o detalhe. Acesso negado redireciona/mostra erro como nas demais telas administrativas.
+35. O front consome endpoints administrativos dedicados, paginados e sem cache; não reutiliza os endpoints autenticados do app Android. Datas/horas são exibidas em `America/Sao_Paulo` e valores em reais no padrão brasileiro, sem novas dependências no front.
+36. Testes unitários do front (Vitest) cobrem filtros/URL/paginação, estados da pesquisa e renderização do detalhe; o backend cobre paginação, filtros, ordenação, isolamento de permissão e contrato do detalhe.
 
 ## Modelo de dados
 
@@ -186,6 +226,23 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 - Acesso restrito a contas `EMPRESA`; oportunidade de outro usuário ou aplicação retorna 404.
 - O app Android não consome esses endpoints nesta atividade (menu lateral fora do escopo).
 
+### API administrativa (`hub-de-servicos-front`)
+
+- `GET /api/v1/admin/marketing/oportunidades`: pesquisa paginada, restrita a `PLATAFORMA_ADMINISTRAR`, com `Cache-Control: no-store`.
+  - Parâmetros: `pagina` (padrão 0), `tamanho` (padrão 20, 1 a 100), `empresa` (texto), `vaga` (texto), `tipoServico` (`PUSH`/`BANNER`), `situacaoExecucao`, `modalidade`, `criadoDe` (`YYYY-MM-DD`) e `criadoAte` (`YYYY-MM-DD`).
+  - Ordenação: `criadoEm` decrescente, com `id` como desempate.
+  - Resposta `PaginaBean` com itens: `id`, `criadoEm`, `empresa` (`id`, `nome`, `login`, `email`), `vagas` (rótulos), `quantidadeJornadas`, `modalidadesJornada`, `quantidadePush`, `quantidadeBanner`, `valorTotalCentavos` e `situacaoExecucao` agregada (`PENDENTE`, `AGENDADO`, `EXECUTADO`, `CANCELADO` ou `MISTA` quando houver serviços em situações diferentes).
+  - Datas `criadoDe`/`criadoAte` são inclusivas em `America/Sao_Paulo` (início do dia até o fim do dia) e convertidas para instantes na consulta. Período inválido retorna 400.
+- `GET /api/v1/admin/marketing/oportunidades/{id}`: detalhe completo, com `Cache-Control: no-store` e 404 se não existir, contendo:
+  - `id`, `criadoEm`, `atualizadoEm`;
+  - `empresa` (`id`, `nome`, `login`, `email`, `telefone`);
+  - `aplicacao` (`id`, `slug`, `nome`);
+  - `vagas` (`rotulo`, `personalizada`);
+  - `localizacao` (`latitude`, `longitude`, `rotulo`) ou nulo;
+  - `jornadas` (`id`, `modalidade`, `dataInicio`, `dataFim`, `horaInicio`, `horaFim`, `criadoEm`);
+  - `servicos` (`id`, `tipoServico`, `sequencia`, `inicioEm`, `fimEm`, `valorCentavos`, `situacaoPagamento`, `situacaoExecucao`, `criadoEm`, `atualizadoEm`);
+  - `pagamento`: `forma`, `id`, `ambiente`, `status`, `valorCentavos`, `precoPushCentavos`, `precoBannerCentavos`, `idRecebedorPlataforma`, `mensagem`, `criadoEm`, `atualizadoEm`, `cartao` (dados persistidos do cartão e pedido) ou `pix` (dados persistidos do PIX, QR Code, URL e último evento).
+
 ## Critérios de aceite
 
 - Migration criada, incluída no changelog master, validada e aplicada somente em `hub_de_servicos/public`; backend inicia com `ddl-auto=validate` e Liquibase habilitado (ou desabilitado somente na validação posterior, conforme AGENTS.md).
@@ -196,8 +253,10 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 - Pagamento `PAGO` por cartão e por PIX persiste uma oportunidade, suas vagas, jornadas e um serviço por push pago e por período de banner pago, com valores e agendamentos corretos.
 - Pagamento não aprovado não cria registros; falha de gravação desfaz a confirmação local; repetição não duplica.
 - Oportunidade lida por lista e detalhe respeita usuário, aplicação e papel `EMPRESA`.
+- Endpoints administrativos paginam, filtram, ordenam e detalham as oportunidades persistidas, restritos a `PLATAFORMA_ADMINISTRAR`, sem cache e sem misturar com os endpoints do app.
+- No front, "Marketing" exibe o submenu "Oportunidades de trabalho"; a pesquisa aplica os filtros na URL, pagina no modelo de `Usuários`, mostra as colunas acordadas e abre o detalhe com todas as seções persistidas, preservando filtros ao voltar.
 - Botão exibe "Concluir" sem mudança de visual, posição ou comportamento.
-- Builds, testes unitários e testes de integração PostgreSQL aplicáveis executados e registrados em `validation.md`.
+- Builds, testes unitários, testes de integração PostgreSQL e testes do front aplicáveis executados e registrados em `validation.md`.
 
 ## Decisões confirmadas com o responsável
 
@@ -213,14 +272,19 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 - Vagas e localização copiadas para a oportunidade.
 - Serviço referencia o pagamento por cartão ou PIX com duas FKs e constraint de exclusividade.
 - Situações de execução: `PENDENTE`, `AGENDADO`, `EXECUTADO`, `CANCELADO`; inicial `PENDENTE`.
-- Endpoints de lista e detalhe da oportunidade incluídos; menu lateral fora do escopo.
+- Endpoints de lista e detalhe da oportunidade incluídos; menu lateral do app Android fora do escopo.
 - Seção de jornada depois das vagas e antes da divulgação.
 - Push e banner sempre sugeridos para 10 minutos no futuro em `America/Sao_Paulo`, sem alterar a validação do backend nem sobrescrever escolhas existentes.
+- Front administrativo: submenu "Oportunidades de trabalho" em Marketing, iniciando pela pesquisa paginada no modelo de `Cadastro/Usuários`.
+- Filtros administrativos: empresa, vaga, tipo de serviço, situação de execução, modalidade da jornada e período de criação.
+- Colunas da listagem administrativa: data da contratação, empresa, vagas, resumo da jornada, resumo dos serviços, valor total, situação de execução e ação de detalhar.
+- Detalhe administrativo com todos os dados persistidos do fluxo, incluindo dados do pagamento e QR/código PIX em seção recolhível, sem exibir o JSON bruto `dados_anuncio`.
 
 ## Fora desta etapa
 
 - Disparo efetivo de push, agendador/scheduler, publicação de banner e qualquer execução dos serviços.
-- Menu lateral e qualquer tela Android de leitura das oportunidades.
+- Menu lateral do app Android e qualquer tela Android de leitura das oportunidades.
+- Edição, exclusão ou cancelamento de oportunidades/serviços na tela administrativa (somente pesquisa e detalhe).
 - Novos canais, novos serviços, estorno/cancelamento administrativo, alteração de preços ou novas regras de monetização.
 - Backfill de pagamentos antigos sem jornadas.
 - Notificação, e-mail ou comprovante de contratação.

@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261215-oportunidade-servicos-contratados" author="hub">
+        <createTable tableName="oportunidade_trabalho">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_usuario" type="UUID"><constraints nullable="false"/></column>
+            <column name="id_aplicacao" type="UUID"><constraints nullable="false"/></column>
+            <column name="localizacao_latitude" type="NUMERIC(9,6)"/>
+            <column name="localizacao_longitude" type="NUMERIC(9,6)"/>
+            <column name="localizacao_rotulo" type="VARCHAR(200)"/>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="atualizado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="oportunidade_trabalho" baseColumnNames="id_usuario"
+            constraintName="fk_oportunidade_trabalho_usuario" referencedTableName="usuario" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="oportunidade_trabalho" baseColumnNames="id_aplicacao"
+            constraintName="fk_oportunidade_trabalho_aplicacao" referencedTableName="aplicacao" referencedColumnNames="id"/>
+        <sql>
+            ALTER TABLE public.oportunidade_trabalho ADD CONSTRAINT ck_oportunidade_trabalho_localizacao
+                CHECK (
+                    (localizacao_latitude IS NULL AND localizacao_longitude IS NULL)
+                    OR (localizacao_latitude IS NOT NULL AND localizacao_longitude IS NOT NULL
+                        AND localizacao_latitude BETWEEN -90 AND 90
+                        AND localizacao_longitude BETWEEN -180 AND 180)
+                );
+        </sql>
+        <addUniqueConstraint tableName="oportunidade_trabalho" columnNames="id,id_usuario"
+            constraintName="uk_oportunidade_trabalho_id_usuario"/>
+        <createIndex tableName="oportunidade_trabalho" indexName="ix_oportunidade_trabalho_usuario_criado">
+            <column name="id_usuario"/>
+            <column name="criado_em" descending="true"/>
+        </createIndex>
+
+        <createTable tableName="oportunidade_vaga">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_oportunidade" type="UUID"><constraints nullable="false"/></column>
+            <column name="rotulo" type="VARCHAR(40)"><constraints nullable="false"/></column>
+            <column name="personalizada" type="BOOLEAN"><constraints nullable="false"/></column>
+            <column name="ordem" type="SMALLINT"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="oportunidade_vaga" baseColumnNames="id_oportunidade"
+            constraintName="fk_oportunidade_vaga_oportunidade" referencedTableName="oportunidade_trabalho"
+            referencedColumnNames="id"/>
+        <sql>
+            ALTER TABLE public.oportunidade_vaga ADD CONSTRAINT ck_oportunidade_vaga_ordem CHECK (ordem >= 0);
+        </sql>
+        <addUniqueConstraint tableName="oportunidade_vaga" columnNames="id_oportunidade,rotulo"
+            constraintName="uk_oportunidade_vaga_rotulo"/>
+
+        <createTable tableName="oportunidade_jornada">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_oportunidade" type="UUID"><constraints nullable="false"/></column>
+            <column name="modalidade" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="data_inicio" type="DATE"><constraints nullable="false"/></column>
+            <column name="data_fim" type="DATE"/>
+            <column name="hora_inicio" type="TIME"><constraints nullable="false"/></column>
+            <column name="hora_fim" type="TIME"/>
+            <column name="chave_jornada" type="CHAR(64)"><constraints nullable="false"/></column>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="oportunidade_jornada" baseColumnNames="id_oportunidade"
+            constraintName="fk_oportunidade_jornada_oportunidade" referencedTableName="oportunidade_trabalho"
+            referencedColumnNames="id"/>
+        <sql>
+            ALTER TABLE public.oportunidade_jornada ADD CONSTRAINT ck_oportunidade_jornada_modalidade
+                CHECK (
+                    (modalidade = 'DATA_ESPECIFICA' AND data_fim IS NULL)
+                    OR (modalidade = 'INTERVALO_DATAS' AND data_fim IS NOT NULL
+                        AND data_fim >= data_inicio AND hora_fim IS NOT NULL)
+                );
+            ALTER TABLE public.oportunidade_jornada ADD CONSTRAINT ck_oportunidade_jornada_horario
+                CHECK (hora_fim IS NULL OR hora_fim != hora_inicio);
+        </sql>
+        <addUniqueConstraint tableName="oportunidade_jornada" columnNames="id_oportunidade,chave_jornada"
+            constraintName="uk_oportunidade_jornada_chave"/>
+
+        <createTable tableName="servico_contratado">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="id_oportunidade" type="UUID"><constraints nullable="false"/></column>
+            <column name="id_usuario" type="UUID"><constraints nullable="false"/></column>
+            <column name="tipo_servico" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="sequencia" type="SMALLINT"><constraints nullable="false"/></column>
+            <column name="id_pagamento_anuncio" type="UUID"/>
+            <column name="id_pagamento_anuncio_pix" type="UUID"/>
+            <column name="valor_centavos" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="situacao_pagamento" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="situacao_execucao" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="inicio_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="fim_em" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="criado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="atualizado_em" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="servico_contratado" baseColumnNames="id_oportunidade,id_usuario"
+            constraintName="fk_servico_contratado_oportunidade_usuario" referencedTableName="oportunidade_trabalho"
+            referencedColumnNames="id,id_usuario"/>
+        <addForeignKeyConstraint baseTableName="servico_contratado" baseColumnNames="id_pagamento_anuncio"
+            constraintName="fk_servico_contratado_pagamento_anuncio" referencedTableName="pagamento_anuncio"
+            referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="servico_contratado" baseColumnNames="id_pagamento_anuncio_pix"
+            constraintName="fk_servico_contratado_pagamento_anuncio_pix" referencedTableName="pagamento_anuncio_pix"
+            referencedColumnNames="id"/>
+        <sql>
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_tipo_servico
+                CHECK (tipo_servico IN ('PUSH', 'BANNER'));
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_sequencia
+                CHECK (sequencia >= 1);
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_valor
+                CHECK (valor_centavos > 0);
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_situacao_pagamento
+                CHECK (situacao_pagamento IN ('PAGO', 'ESTORNADO'));
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_situacao_execucao
+                CHECK (situacao_execucao IN ('PENDENTE', 'AGENDADO', 'EXECUTADO', 'CANCELADO'));
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_pagamento_unico
+                CHECK (
+                    (id_pagamento_anuncio IS NOT NULL AND id_pagamento_anuncio_pix IS NULL)
+                    OR (id_pagamento_anuncio IS NULL AND id_pagamento_anuncio_pix IS NOT NULL)
+                );
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_agendamento
+                CHECK (
+                    (tipo_servico = 'PUSH' AND fim_em IS NULL)
+                    OR (tipo_servico = 'BANNER' AND fim_em IS NOT NULL AND fim_em > inicio_em)
+                );
+        </sql>
+        <createIndex tableName="servico_contratado" indexName="ix_servico_contratado_oportunidade">
+            <column name="id_oportunidade"/>
+        </createIndex>
+        <createIndex tableName="servico_contratado" indexName="ix_servico_contratado_usuario_criado">
+            <column name="id_usuario"/>
+            <column name="criado_em" descending="true"/>
+        </createIndex>
+        <sql>
+            CREATE UNIQUE INDEX ux_servico_contratado_pagamento_cartao
+                ON public.servico_contratado (id_pagamento_anuncio, tipo_servico, sequencia)
+                WHERE id_pagamento_anuncio IS NOT NULL;
+            CREATE UNIQUE INDEX ux_servico_contratado_pagamento_pix
+                ON public.servico_contratado (id_pagamento_anuncio_pix, tipo_servico, sequencia)
+                WHERE id_pagamento_anuncio_pix IS NOT NULL;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

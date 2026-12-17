@@ -2,7 +2,11 @@ package br.com.hubdeservicos.android.ui
 
 import br.com.hubdeservicos.android.auth.FormaPagamentoAnuncio
 import br.com.hubdeservicos.android.auth.PagamentoAnuncioResultado
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,14 +40,18 @@ class PagamentoPixTest {
     }
 
     @Test fun codigoFiscalDinamicoExigeCpfOuCnpjValidoAntesDoPix() {
+        val agora = ZonedDateTime.of(2026, 12, 1, 10, 0, 0, 0, ZoneId.of("America/Sao_Paulo"))
+        val jornada = JornadaTrabalho(ModalidadeJornada.DATA_ESPECIFICA, LocalDate.of(2026, 12, 20),
+            null, LocalTime.of(9, 0), null)
         val anuncio = RascunhoAnuncio(push = true,
             datasPush = listOf(LocalDateTime.of(2026, 12, 20, 12, 0)),
+            jornadas = listOf(jornada),
             formaPagamento = FormaPagamentoAnuncio.PIX)
 
-        assertFalse(anuncio.podeContinuar("5299822472"))
-        assertTrue(anuncio.podeContinuar("529.982.247-25"))
-        assertFalse(anuncio.podeContinuar("12345678900"))
-        assertTrue(anuncio.podeContinuar("11.222.333/0001-81"))
-        assertFalse(anuncio.podeContinuar("1122233300018"))
+        assertFalse(anuncio.podeContinuar("5299822472", agora))
+        assertTrue(anuncio.podeContinuar("529.982.247-25", agora))
+        assertFalse(anuncio.podeContinuar("12345678900", agora))
+        assertTrue(anuncio.podeContinuar("11.222.333/0001-81", agora))
+        assertFalse(anuncio.podeContinuar("1122233300018", agora))
     }
 }

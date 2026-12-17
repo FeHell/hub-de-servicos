@@ -62,6 +62,7 @@ it('mostra grupos autorizados e mantém o submenu selecionado na edição', asyn
       { path: '/configuracoes/sistema', name: 'configuracoes-sistema', component: componente },
       { path: '/relatorios/dashboard-usuarios', name: 'dashboard-usuarios', component: componente },
       { path: '/marketing/mensagens', name: 'marketing-mensagens', component: componente },
+      { path: '/marketing/oportunidades', name: 'marketing-oportunidades', component: componente },
     ],
   })
   await router.push('/')
