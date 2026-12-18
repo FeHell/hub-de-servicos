@@ -131,6 +131,46 @@ public final class ContratosConfiguracao {
         }
     }
 
+    @Schema(name = "MonitorServicos")
+    public static final class MonitorServicosBean {
+        @NotNull
+        private Boolean ativo;
+
+        public MonitorServicosBean() {
+        }
+
+        public Boolean getAtivo() {
+            return ativo;
+        }
+
+        public void setAtivo(Boolean ativo) {
+            this.ativo = ativo;
+        }
+
+        @Override
+        public boolean equals(Object objeto) {
+            if (this == objeto) {
+                return true;
+            }
+            if (!(objeto instanceof MonitorServicosBean outro)) {
+                return false;
+            }
+            return Objects.equals(ativo, outro.ativo);
+        }
+
+        @Override
+        public int hashCode() {
+            int resultado = 0;
+            resultado = 31 * resultado + Objects.hashCode(ativo);
+            return resultado;
+        }
+
+        @Override
+        public String toString() {
+            return "MonitorServicos[ativo=" + ativo + "]";
+        }
+    }
+
     @Schema(name = "ServicoInfo")
     public static final class ServicoInfoBean {
         private ServicoExterno servico;

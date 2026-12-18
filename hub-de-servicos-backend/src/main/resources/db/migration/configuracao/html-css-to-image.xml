@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261217-html-css-to-image" author="sistema">
+        <sql>
+            INSERT INTO configuracao_sistema (id, servico, chave, valor, tipo, status, sensivel) VALUES
+                ('7ea791c4-40af-4172-a25c-beb49e162ef0', 'HTML_CSS_TO_IMAGE', 'hcti.dev.enabled', 'false', 'BOOLEANO', 'ATIVO', false),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef1', 'HTML_CSS_TO_IMAGE', 'hcti.dev.apiId', '', 'TEXTO', 'ATIVO', false),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef2', 'HTML_CSS_TO_IMAGE', 'hcti.dev.apiKey', '', 'SEGREDO', 'ATIVO', true),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef3', 'HTML_CSS_TO_IMAGE', 'hcti.dev.creditLimit', '', 'INTEIRO', 'ATIVO', false),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef4', 'HTML_CSS_TO_IMAGE', 'hcti.prod.enabled', 'false', 'BOOLEANO', 'ATIVO', false),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef5', 'HTML_CSS_TO_IMAGE', 'hcti.prod.apiId', '', 'TEXTO', 'ATIVO', false),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef6', 'HTML_CSS_TO_IMAGE', 'hcti.prod.apiKey', '', 'SEGREDO', 'ATIVO', true),
+                ('7ea791c4-40af-4172-a25c-beb49e162ef7', 'HTML_CSS_TO_IMAGE', 'hcti.prod.creditLimit', '', 'INTEIRO', 'ATIVO', false);
+        </sql>
+        <rollback>
+            <delete tableName="configuracao_sistema">
+                <where>servico = 'HTML_CSS_TO_IMAGE' AND chave IN
+                    ('hcti.dev.enabled', 'hcti.dev.apiId', 'hcti.dev.apiKey', 'hcti.dev.creditLimit',
+                     'hcti.prod.enabled', 'hcti.prod.apiId', 'hcti.prod.apiKey', 'hcti.prod.creditLimit')</where>
+            </delete>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

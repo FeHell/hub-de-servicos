@@ -49,6 +49,10 @@ public class ConfiguracoesExternasService {
             .toList();
     private static final Pattern FIREBASE_PROJECT_ID = Pattern.compile("[a-z][a-z0-9-]{4,28}[a-z0-9]");
     private static final int LIMITE_JSON_CONTA_SERVICO = 16_384;
+    private static final List<String> HCTI_AMBIENTES = List.of("hcti.dev.", "hcti.prod.");
+    private static final List<String> HCTI_CHAVES = HCTI_AMBIENTES.stream()
+            .flatMap(p -> Stream.of(p + "enabled", p + "apiId", p + "apiKey", p + "creditLimit"))
+            .toList();
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AmbienteServicosService ambientes;
@@ -74,6 +78,8 @@ public class ConfiguracoesExternasService {
                 .collect(Collectors.toMap(ConfiguracaoSistemaEntity::getChave, Function.identity()));
         if (servico == ServicoExterno.FIREBASE_ANDROID) {
             validarFirebaseAndroid(entradas, valores);
+        } else if (servico == ServicoExterno.HTML_CSS_TO_IMAGE) {
+            validarHcti(entradas, valores);
         }
         var chaves = chaves(servico);
         var alteradas = new LinkedHashSet<ConfiguracaoSistemaEntity>();
@@ -128,8 +134,8 @@ public class ConfiguracoesExternasService {
             if (!valores.containsKey(chaveAtivacao) && !valores.containsKey(chaveProjeto)) {
                 continue;
             }
-            String ativacao = valorFirebase(entradas, valores, chaveAtivacao, "false");
-            String projeto = valorFirebase(entradas, valores, chaveProjeto, "");
+            String ativacao = valorPublico(entradas, valores, chaveAtivacao, "false");
+            String projeto = valorPublico(entradas, valores, chaveProjeto, "");
             if (!ativacao.equals("true") && !ativacao.equals("false")) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione uma opção de envio válida.");
             }
@@ -148,7 +154,7 @@ public class ConfiguracoesExternasService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "O arquivo de conta de serviço excede o tamanho permitido.");
             }
-            String projeto = valorFirebase(entradas, valores, ambiente + "projectId", "");
+            String projeto = valorPublico(entradas, valores, ambiente + "projectId", "");
             validarContaServico(json, projeto);
         }
     }
@@ -174,7 +180,36 @@ public class ConfiguracoesExternasService {
         }
     }
 
-    private static String valorFirebase(Map<String, ConfiguracaoSistemaEntity> entradas, Map<String, String> valores,
+    private static void validarHcti(Map<String, ConfiguracaoSistemaEntity> entradas, Map<String, String> valores) {
+        for (String prefixo : HCTI_AMBIENTES) {
+            if (valores.keySet().stream().noneMatch(chave -> chave.startsWith(prefixo))) {
+                continue;
+            }
+            String ativo = valorPublico(entradas, valores, prefixo + "enabled", "false");
+            String id = valorPublico(entradas, valores, prefixo + "apiId", "");
+            String limite = valorPublico(entradas, valores, prefixo + "creditLimit", "");
+            String chave = prefixo + "apiKey";
+            String nova = valores.get(chave) == null ? "" : valores.get(chave).strip();
+            var atual = entradas.get(chave);
+            boolean salva = atual != null && atual.isSensivel() && atual.getStatus() == StatusCadastro.ATIVO
+                    && !atual.getValor().isBlank();
+            if (!ativo.equals("true") && !ativo.equals("false")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ativação inválida.");
+            }
+            if (!limite.isEmpty() && !limite.matches("[1-9][0-9]{0,8}")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe uma cota inteira positiva ou deixe em branco.");
+            }
+            if ((!id.isEmpty() && (!id.matches("[!-~]{1,256}") || id.contains(":")))
+                    || (!nova.isEmpty() && !nova.matches("[!-~]{1,2048}"))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confira o formato das credenciais do HCTI.");
+            }
+            if (ativo.equals("true") && (id.isEmpty() || (nova.isEmpty() && !salva))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe API ID e API Key para ativar o HCTI.");
+            }
+        }
+    }
+
+    private static String valorPublico(Map<String, ConfiguracaoSistemaEntity> entradas, Map<String, String> valores,
             String chave, String padrao) {
         var entrada = entradas.get(chave);
         if (entrada == null || entrada.getStatus() != StatusCadastro.ATIVO || entrada.isSensivel()) {
@@ -290,8 +325,46 @@ public class ConfiguracoesExternasService {
         return new FirebaseAndroidVO(ambiente, projeto, credencial);
     }
 
+    public HctiVO lerHcti() {
+        return lerHcti(ambientes.atual());
+    }
+
+    /** A consulta administrativa usa somente as credenciais do ambiente indicado. */
+    public HctiVO lerHcti(AmbienteServicosService.Ambiente ambiente) {
+        String prefixo = ambiente == AmbienteServicosService.Ambiente.DEV ? "hcti.dev." : "hcti.prod.";
+        var servico = ServicoExterno.HTML_CSS_TO_IMAGE;
+        var entradas = repositorio.findByServicoOrderByChave(servico.name());
+        String id = valorAtivo(entradas, prefixo + "apiId", false);
+        String chave = prefixo + "apiKey";
+        String cifrada = valorAtivo(entradas, chave, true);
+        String limite = valorAtivo(entradas, prefixo + "creditLimit", false);
+        if (!"true".equals(valorAtivo(entradas, prefixo + "enabled", false)) || id.isBlank() || cifrada.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ative o HCTI e salve as credenciais de " + ambiente + " antes de consultar.");
+        }
+        try {
+            var segredo = criptografia.descriptografar(contexto(servico, chave), cifrada);
+            Integer cota = limite.isBlank() ? null : Integer.valueOf(limite);
+            var configuracao = new HctiVO(ambiente, id, segredo, cota);
+            return configuracao;
+        } catch (CredencialIndisponivel | NumberFormatException erro) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Não foi possível ler a configuração do HCTI para " + ambiente + ".");
+        }
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreType
+    public record HctiVO(AmbienteServicosService.Ambiente ambiente, String apiId,
+            @com.fasterxml.jackson.annotation.JsonIgnore String apiKey, Integer cota) {
+        @Override
+        public String toString() {
+            return "HCTI " + ambiente;
+        }
+    }
+
     private static boolean sensivel(String chave) {
         return STONE_SECRET_DEV.equals(chave) || STONE_SECRET_PROD.equals(chave)
+                || HCTI_AMBIENTES.stream().anyMatch(prefixo -> (prefixo + "apiKey").equals(chave))
                 || FIREBASE_AMBIENTES.stream().anyMatch(ambiente -> (ambiente + "serviceAccountJson").equals(chave));
     }
 
@@ -337,6 +410,7 @@ public class ConfiguracoesExternasService {
         return switch (servico) {
         case STONE -> STONE_CHAVES;
         case FIREBASE_ANDROID -> FIREBASE_CHAVES;
+        case HTML_CSS_TO_IMAGE -> HCTI_CHAVES;
         };
     }
 

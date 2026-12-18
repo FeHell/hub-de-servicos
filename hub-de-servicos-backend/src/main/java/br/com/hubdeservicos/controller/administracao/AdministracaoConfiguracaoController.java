@@ -13,9 +13,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.AtualizarServicoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ModoDesenvolvimentoBean;
+import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.MonitorServicosBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ServicoInfoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ParametrosAnuncioBean;
 import br.com.hubdeservicos.entity.configuracao.ServicoExterno;
+import br.com.hubdeservicos.dto.configuracao.CreditosHctiBean;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService.Ambiente;
 import br.com.hubdeservicos.service.administracao.AdministracaoConfiguracaoService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -44,6 +47,17 @@ public class AdministracaoConfiguracaoController {
         return semCache(administracao.alterarModoDesenvolvimento(dados.getDevMode()));
     }
 
+    @GetMapping("/monitor-servicos")
+    public ResponseEntity<MonitorServicosBean> consultarMonitorServicos() {
+        return semCache(administracao.consultarMonitorServicos());
+    }
+
+    @PutMapping("/monitor-servicos")
+    public ResponseEntity<MonitorServicosBean> alterarMonitorServicos(
+            @Valid @RequestBody MonitorServicosBean dados) {
+        return semCache(administracao.alterarMonitorServicos(dados.getAtivo()));
+    }
+
     @GetMapping("/servicos")
     public ResponseEntity<List<ServicoInfoBean>> listarServicos() {
         return semCache(administracao.listarServicos());
@@ -58,6 +72,11 @@ public class AdministracaoConfiguracaoController {
     public ResponseEntity<ServicoInfoBean> atualizarServico(@PathVariable ServicoExterno servico,
             @Valid @RequestBody AtualizarServicoBean dados) {
         return semCache(administracao.atualizarServico(servico, dados.getValores()));
+    }
+
+    @GetMapping("/servicos/HTML_CSS_TO_IMAGE/{ambiente}/creditos")
+    public ResponseEntity<CreditosHctiBean> consultarCreditosHcti(@PathVariable Ambiente ambiente) {
+        return semCache(administracao.consultarCreditosHcti(ambiente));
     }
 
     @GetMapping("/anuncios")

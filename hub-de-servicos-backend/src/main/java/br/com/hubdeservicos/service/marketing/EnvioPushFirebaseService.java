@@ -4,16 +4,21 @@ import br.com.hubdeservicos.dto.marketing.ContratosMarketing.ResultadoPush;
 import br.com.hubdeservicos.entity.marketing.StatusDisparoPush;
 import br.com.hubdeservicos.repository.marketing.InstalacaoPushRepository;
 import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService.Ambiente;
 import br.com.hubdeservicos.service.marketing.DisparosPushService.DestinatarioPushVO;
 import br.com.hubdeservicos.service.marketing.DisparosPushService.PreparacaoDisparoPushVO;
+import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -23,7 +28,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class EnvioPushFirebaseService {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnvioPushFirebaseService.class);
 
-    private static final int LIMITE_TOKENS_POR_LOTE = 500;
+    public static final int LIMITE_TOKENS_POR_LOTE = 500;
+
+    public record ContextoOportunidade(UUID idServico, UUID idOportunidade, Ambiente ambiente, Instant validade) {}
 
     private static final String ERRO_CONFIGURACAO = "Confira se o envio Firebase está habilitado e se as credenciais do servidor estão configuradas.";
 
@@ -53,6 +60,10 @@ public class EnvioPushFirebaseService {
     }
 
     public ResultadoPush enviar(PreparacaoDisparoPushVO preparacao) {
+        return enviar(preparacao, null);
+    }
+
+    public ResultadoPush enviar(PreparacaoDisparoPushVO preparacao, ContextoOportunidade oportunidade) {
         var disparo = preparacao.disparo();
         var destinatarios = preparacao.destinatarios();
         LOGGER.info("Disparo push iniciado. disparo={} mensagem={} publico={}",
@@ -69,6 +80,11 @@ public class EnvioPushFirebaseService {
         FirebaseMessaging mensageria;
         try {
             var firebaseAndroid = configuracoes.lerFirebaseAndroid();
+            if (oportunidade != null && firebaseAndroid.ambiente() != oportunidade.ambiente()) {
+                marcarPendentesComoFalha(destinatarios, "AMBIENTE_ALTERADO");
+                return new ResultadoPush(StatusDisparoPush.FALHOU, destinatarios.size(), 0,
+                        destinatarios.size(), "Ambiente global alterado antes do envio.");
+            }
             mensageria = firebase.paraProjeto(firebaseAndroid.projectId(), firebaseAndroid.serviceAccountJson());
         } catch (ResponseStatusException | FirebaseAdminClient.FirebaseIndisponivelException erro) {
             Throwable causa = causaRaiz(erro);
@@ -102,8 +118,20 @@ public class EnvioPushFirebaseService {
                         .setNotification(Notification.builder().setTitle(disparo.getTitulo())
                                 .setBody(disparo.getConteudo()).build())
                         .putData("idMensagem", disparo.getIdMensagem().toString())
-                        .putData("idDisparo", disparo.getId().toString()).build();
-                var resposta = mensageria.sendEachForMulticast(mensagem);
+                        .putData("idDisparo", disparo.getId().toString());
+                if (oportunidade != null) {
+                    long ttl = Duration.between(relogio.instant(), oportunidade.validade()).toMillis();
+                    if (ttl <= 0) {
+                        marcarPendentesComoFalha(lote, "EXPIRADO");
+                        falhas += lote.size();
+                        continue;
+                    }
+                    mensagem.putData("idOportunidade", oportunidade.idOportunidade().toString())
+                            .putData("idServico", oportunidade.idServico().toString())
+                            .setAndroidConfig(AndroidConfig.builder()
+                                    .setTtl(Math.min(ttl, Duration.ofDays(28).toMillis())).build());
+                }
+                var resposta = mensageria.sendEachForMulticast(mensagem.build());
                 int aceitosLote = resposta.getSuccessCount();
                 int falhasLote = resposta.getFailureCount();
                 aceitos += aceitosLote;

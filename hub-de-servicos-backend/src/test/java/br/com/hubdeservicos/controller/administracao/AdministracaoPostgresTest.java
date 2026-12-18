@@ -242,6 +242,36 @@ class AdministracaoPostgresTest {
     }
 
     @Test
+    void monitorServicosConsultaEAlteraAtivacaoPersistida() throws Exception {
+        String rota = ADMIN + "/configuracoes/monitor-servicos";
+        try {
+            jdbc.update("update configuracao_sistema set valor='false' "
+                    + "where servico='SISTEMA' and chave='MONITOR_SERVICOS_ATIVO'");
+            chamar(HttpMethod.GET, rota, null, null).andExpect(status().isUnauthorized());
+            chamar(HttpMethod.PUT, rota, null, Map.of("ativo", true)).andExpect(status().isUnauthorized());
+            chamar(HttpMethod.GET, rota, tokenPlataforma, null).andExpect(status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                            .string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(jsonPath("$.ativo").value(false));
+            chamar(HttpMethod.PUT, rota, tokenPlataforma, Map.of("ativo", true)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.ativo").value(true));
+            assertThat(valorExterno("SISTEMA", "MONITOR_SERVICOS_ATIVO")).isEqualTo("true");
+            chamar(HttpMethod.PUT, rota, tokenPlataforma, Map.of("ativo", true)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.ativo").value(true));
+            var app = contaCredenciamento();
+            chamar(HttpMethod.GET, rota, app.getToken(), null).andExpect(status().isForbidden());
+            chamar(HttpMethod.PUT, rota, app.getToken(), Map.of("ativo", false))
+                    .andExpect(status().isForbidden());
+            chamar(HttpMethod.PUT, rota, tokenPlataforma, Map.of("ativo", false)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.ativo").value(false));
+            assertThat(valorExterno("SISTEMA", "MONITOR_SERVICOS_ATIVO")).isEqualTo("false");
+        } finally {
+            jdbc.update("update configuracao_sistema set valor='false' "
+                    + "where servico='SISTEMA' and chave='MONITOR_SERVICOS_ATIVO'");
+        }
+    }
+
+    @Test
     void credenciamentoIsolaSolicitantesEGaranteDadosProtegidos() throws Exception {
         String rota = "/api/v1/app/credenciamentos/STONE";
         var primeiro = contaCredenciamento();

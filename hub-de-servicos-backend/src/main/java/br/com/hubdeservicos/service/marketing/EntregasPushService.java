@@ -1,6 +1,7 @@
 package br.com.hubdeservicos.service.marketing;
 
 import br.com.hubdeservicos.entity.marketing.StatusEntregaPush;
+import br.com.hubdeservicos.entity.marketing.EntregaPushEntity;
 import br.com.hubdeservicos.repository.marketing.EntregaPushRepository;
 import java.time.Clock;
 import java.util.List;
@@ -23,7 +24,7 @@ public class EntregasPushService {
     @Transactional
     public void registrarAceite(UUID idEntrega, String provedorMensagemId) {
         var entrega = entregas.findById(idEntrega).orElse(null);
-        if (entrega != null) {
+        if (aguardaResultado(entrega)) {
             var agora = relogio.instant();
             entrega.registrarAceite(provedorMensagemId, agora);
         }
@@ -32,7 +33,7 @@ public class EntregasPushService {
     @Transactional
     public void registrarFalha(UUID idEntrega, String erroCodigo) {
         var entrega = entregas.findById(idEntrega).orElse(null);
-        if (entrega != null) {
+        if (aguardaResultado(entrega)) {
             var agora = relogio.instant();
             entrega.registrarFalha(erroCodigo, agora);
         }
@@ -43,9 +44,14 @@ public class EntregasPushService {
         var agora = relogio.instant();
         for (UUID idEntrega : idsEntregas) {
             var entrega = entregas.findById(idEntrega).orElse(null);
-            if (entrega != null && entrega.getStatus() == StatusEntregaPush.PENDENTE) {
+            if (aguardaResultado(entrega)) {
                 entrega.registrarFalha(erroCodigo, agora);
             }
         }
+    }
+
+    private static boolean aguardaResultado(EntregaPushEntity entrega) {
+        return entrega != null && (entrega.getStatus() == StatusEntregaPush.PENDENTE
+                || entrega.getStatus() == StatusEntregaPush.ENVIANDO);
     }
 }

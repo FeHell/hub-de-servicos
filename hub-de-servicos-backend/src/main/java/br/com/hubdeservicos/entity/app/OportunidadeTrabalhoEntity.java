@@ -22,6 +22,9 @@ public class OportunidadeTrabalhoEntity {
     @Column(name = "id_aplicacao", nullable = false)
     private UUID idAplicacao;
 
+    @Column(name = "codigo_municipio_ibge", updatable = false)
+    private Integer codigoMunicipioIbge;
+
     @Column(name = "localizacao_latitude", precision = 9, scale = 6)
     private BigDecimal localizacaoLatitude;
 
@@ -41,11 +44,12 @@ public class OportunidadeTrabalhoEntity {
     }
 
     public OportunidadeTrabalhoEntity(UUID id, UUID idUsuario, UUID idAplicacao,
-            BigDecimal localizacaoLatitude, BigDecimal localizacaoLongitude, String localizacaoRotulo,
+            Integer codigoMunicipioIbge, BigDecimal localizacaoLatitude, BigDecimal localizacaoLongitude, String localizacaoRotulo,
             Instant agora) {
         this.id = Objects.requireNonNull(id);
         this.idUsuario = Objects.requireNonNull(idUsuario);
         this.idAplicacao = Objects.requireNonNull(idAplicacao);
+        this.codigoMunicipioIbge = codigoMunicipioIbge;
         this.localizacaoLatitude = localizacaoLatitude;
         this.localizacaoLongitude = localizacaoLongitude;
         this.localizacaoRotulo = localizacaoRotulo;
@@ -56,6 +60,7 @@ public class OportunidadeTrabalhoEntity {
     public UUID getId() { return id; }
     public UUID getIdUsuario() { return idUsuario; }
     public UUID getIdAplicacao() { return idAplicacao; }
+    public Integer getCodigoMunicipioIbge() { return codigoMunicipioIbge; }
     public BigDecimal getLocalizacaoLatitude() { return localizacaoLatitude; }
     public BigDecimal getLocalizacaoLongitude() { return localizacaoLongitude; }
     public String getLocalizacaoRotulo() { return localizacaoRotulo; }

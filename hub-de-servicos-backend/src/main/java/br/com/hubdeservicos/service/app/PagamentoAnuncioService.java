@@ -118,6 +118,7 @@ public class PagamentoAnuncioService {
         validarAmbienteAtual(conta);
         String recebedor = validarRecebedor(conta.getRecipientMaster());
         var usuario = usuarios.findById(idUsuario).orElseThrow();
+        ContratacaoOportunidadeService.validarMunicipioPush(pedido.push(), usuario);
         if (!usuario.possuiEnderecoCobranca()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Complete o endereço de cobrança em Meu Cadastro antes de efetuar o pagamento.");

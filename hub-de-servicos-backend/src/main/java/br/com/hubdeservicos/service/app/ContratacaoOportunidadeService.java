@@ -122,6 +122,13 @@ public class ContratacaoOportunidadeService {
         }
     }
 
+    static void validarMunicipioPush(boolean push, UsuarioEntity empresa) {
+        if (push && empresa.getMunicipioAtual() == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Selecione o município na Home antes de contratar a divulgação por push.");
+        }
+    }
+
     private void contratar(UUID idPagamento, boolean pix, UUID idUsuario, UUID idAplicacao,
             long valorPagoCentavos, JsonNode snapshot, SituacaoPagamentoServico situacaoInicial, Instant agora) {
         if (jaContratado(idPagamento, pix)) {
@@ -167,8 +174,9 @@ public class ContratacaoOportunidadeService {
         }
 
         UUID idOportunidade = UUID.randomUUID();
+        Integer municipio = empresa.getMunicipioAtual() == null ? null : empresa.getMunicipioAtual().getCodigoIbge();
         oportunidades.saveAndFlush(new OportunidadeTrabalhoEntity(idOportunidade, idUsuario, idAplicacao,
-                latitude, longitude, rotuloLocalizacao, agora));
+                municipio, latitude, longitude, rotuloLocalizacao, agora));
 
         List<OportunidadeVagaEntity> vagasEntidades = montarVagas(idOportunidade,
                 vagasSelecionadas, vagasPersonalizadas);

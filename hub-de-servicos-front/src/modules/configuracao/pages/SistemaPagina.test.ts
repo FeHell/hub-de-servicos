@@ -10,9 +10,12 @@ vi.mock('../services/configuracaoApi', () => ({
 
 const consultarDevMode = vi.fn()
 const alterarDevMode = vi.fn()
+const consultarMonitorServicos = vi.fn()
+const alterarMonitorServicos = vi.fn()
 const consultarParametrosAnuncio = vi.fn()
 const atualizarParametrosAnuncio = vi.fn()
 const listarServicos = vi.fn()
+const consultarCreditosHcti = vi.fn()
 const consultarServico = vi.fn()
 const atualizarServico = vi.fn()
 const consultarContaRecebimento = vi.fn()
@@ -37,6 +40,8 @@ beforeEach(() => {
   vi.resetAllMocks()
   consultarDevMode.mockResolvedValue({ devMode: true })
   alterarDevMode.mockResolvedValue({ devMode: false })
+  consultarMonitorServicos.mockResolvedValue({ ativo: false })
+  alterarMonitorServicos.mockResolvedValue({ ativo: true })
   consultarParametrosAnuncio.mockResolvedValue({
     precoPushPorData: 10,
     precoBannerPorPeriodo: 5,
@@ -63,9 +68,12 @@ beforeEach(() => {
   vi.mocked(useConfiguracaoApi).mockReturnValue({
     consultarDevMode,
     alterarDevMode,
+    consultarMonitorServicos,
+    alterarMonitorServicos,
     consultarParametrosAnuncio,
     atualizarParametrosAnuncio,
     listarServicos,
+    consultarCreditosHcti,
     consultarServico,
     atualizarServico,
     consultarContaRecebimento,
@@ -73,6 +81,147 @@ beforeEach(() => {
     salvarContaRecebimento,
     consultarAndamentoContaRecebimento,
     excluirContaRecebimento,
+  })
+})
+
+describe('HTML/CSS to Image', () => {
+  const codigo = 'HTML_CSS_TO_IMAGE'
+  const botao = '[aria-label="Testar conexão e consultar créditos em DEV"]'
+  const form = '[aria-labelledby="servico-html-css-to-image"]'
+
+  async function abrir(ativado = true) {
+    const dados: Record<string, string> = {}
+    for (const ambiente of ['dev', 'prod']) {
+      const ativo = ativado && ambiente === 'dev'
+      dados[`hcti.${ambiente}.enabled`] = String(ativo)
+      dados[`hcti.${ambiente}.apiId`] = ativo ? 'id-dev' : ''
+      dados[`hcti.${ambiente}.apiKey`] = ativo ? 'salva' : ''
+      dados[`hcti.${ambiente}.creditLimit`] = ativo ? '50' : ''
+    }
+    const detalhe = () => ({
+      servico: codigo,
+      configuracoes: Object.entries(dados).map(([chave, valor]) => ({
+        chave,
+        valor: chave.endsWith('.apiKey') ? undefined : valor,
+        configurada: !!valor,
+        sensivel: chave.endsWith('.apiKey'),
+        status: 'ATIVO',
+      })),
+    })
+    listarServicos.mockResolvedValue([detalhe()])
+    consultarServico.mockImplementation(async () => detalhe())
+    atualizarServico.mockImplementation(async (_, valores) => {
+      Object.assign(dados, valores)
+      return detalhe()
+    })
+    const pagina = mount(SistemaPagina)
+    await flushPromises()
+    return pagina.get(form)
+  }
+
+  it('valida ativação, mantém os dados se falhar e preserva a chave já salva', async () => {
+    const tela = await abrir(false)
+    expect(tela.find(botao).exists()).toBe(false)
+    const segredo = tela.get('#servico-hcti-dev-apikey')
+    expect(segredo.attributes('type')).toBe('password')
+    await tela.get('#servico-hcti-dev-enabled').setValue('true')
+    expect(segredo.attributes('aria-invalid')).toBe('true')
+    await tela.get('#servico-hcti-dev-apiid').setValue('id-teste')
+    await segredo.setValue('chave-teste')
+    await tela.get('#servico-hcti-dev-creditlimit').setValue('0')
+    expect(tela.get('[type=submit]').attributes('disabled')).toBeDefined()
+    await tela.get('#servico-hcti-dev-creditlimit').setValue('50')
+    atualizarServico.mockRejectedValueOnce(new ErroApi('segredo', 503))
+    await tela.trigger('submit')
+    await flushPromises()
+    expect(tela.text()).toContain('chave mestra')
+    expect((segredo.element as HTMLInputElement).value).toBe('chave-teste')
+    await tela.trigger('submit')
+    await flushPromises()
+    expect(atualizarServico).toHaveBeenLastCalledWith(codigo, {
+      'hcti.dev.apiId': 'id-teste',
+      'hcti.dev.apiKey': 'chave-teste',
+      'hcti.dev.enabled': 'true',
+      'hcti.dev.creditLimit': '50',
+    })
+    expect((tela.get('#servico-hcti-dev-apikey').element as HTMLInputElement).value).toBe('')
+    expect(tela.find(botao).exists()).toBe(true)
+    await tela.get('#servico-hcti-dev-creditlimit').setValue('1000')
+    await tela.trigger('submit')
+    await flushPromises()
+    expect(atualizarServico).toHaveBeenLastCalledWith(codigo, { 'hcti.dev.creditLimit': '1000' })
+    expect(consultarCreditosHcti).not.toHaveBeenCalled()
+  })
+
+  it('mostra erro e permite repetir a consulta com consumo zero e sem cota', async () => {
+    const tela = await abrir()
+    consultarCreditosHcti
+      .mockRejectedValueOnce(new ErroApi('Confira usage:read.', 502))
+      .mockResolvedValueOnce({
+        consumidos: 0,
+        cota: null,
+        disponiveis: null,
+        inicio: null,
+        fim: null,
+      })
+    await tela.get(botao).trigger('click')
+    await flushPromises()
+    expect(tela.get('[role=alert]').text()).toContain('Confira usage:read.')
+    await tela.get(botao).trigger('click')
+    await flushPromises()
+    expect(consultarCreditosHcti).toHaveBeenLastCalledWith('DEV')
+    expect(tela.get('dd').text()).toBe('0')
+    expect(tela.text()).toContain('Indisponível')
+    expect(tela.find('[role=alert]').exists()).toBe(false)
+    expect(alterarDevMode).not.toHaveBeenCalled()
+  })
+
+  it('descarta a consulta anterior se o usuário mudar e reverter o API ID', async () => {
+    const tela = await abrir()
+    let concluir!: (dados: unknown) => void
+    consultarCreditosHcti.mockImplementationOnce(
+      () =>
+        new Promise((resolver) => {
+          concluir = resolver
+        }),
+    )
+    await tela.get(botao).trigger('click')
+    expect(tela.get(botao).attributes('disabled')).toBeDefined()
+    await tela.get('#servico-hcti-dev-apiid').setValue('alterado')
+    expect(tela.find(botao).exists()).toBe(false)
+    await tela.get('#servico-hcti-dev-apiid').setValue('id-dev')
+    concluir({ consumidos: 7, cota: 50, disponiveis: 43 })
+    await flushPromises()
+    expect(tela.text()).not.toContain('Conexão confirmada')
+    expect(tela.find(botao).exists()).toBe(true)
+  })
+
+  it('consulta PROD separadamente e distingue ciclo ausente de saldo esgotado', async () => {
+    const tela = await abrir()
+    await tela.get('#servico-hcti-prod-apiid').setValue('id-prod')
+    await tela.get('#servico-hcti-prod-apikey').setValue('teste-prod')
+    await tela.get('#servico-hcti-prod-enabled').setValue('true')
+    await tela.trigger('submit')
+    await flushPromises()
+    consultarCreditosHcti
+      .mockResolvedValueOnce({ consumidos: null, cota: null, disponiveis: null })
+      .mockResolvedValueOnce({
+        consumidos: 52,
+        cota: 50,
+        disponiveis: 0,
+        inicio: '2026-12-01T00:00:00Z',
+        fim: null,
+      })
+    await tela.get('[aria-label="Testar conexão e consultar créditos em PROD"]').trigger('click')
+    await flushPromises()
+    expect(consultarCreditosHcti).toHaveBeenLastCalledWith('PROD')
+    expect(tela.text()).toContain('ainda não informou')
+    await tela.get(botao).trigger('click')
+    await flushPromises()
+    expect(tela.text()).toContain('atingiu a cota')
+    expect(tela.text()).toContain('01/12/2026')
+    expect(tela.findAll('dd').map((el) => el.text())).toEqual(['52', '0'])
+    expect(alterarDevMode).not.toHaveBeenCalled()
   })
 })
 
@@ -152,7 +301,7 @@ it('edita um único DEV_MODE global e separa as sete configurações Stone por a
   const pagina = mount(SistemaPagina)
   await flushPromises()
   const ambiente = pagina.get('[aria-labelledby=titulo-ambiente]')
-  expect(pagina.findAll('[role=switch]')).toHaveLength(1)
+  expect(pagina.findAll('[role=switch]')).toHaveLength(2)
   const toggle = ambiente.get<HTMLInputElement>('[role=switch]')
   expect(toggle.element.checked).toBe(true)
   expect(ambiente.text()).toContain('Ativado')
@@ -319,6 +468,35 @@ it('restaura o estado salvo quando o backend rejeita a alteração do toggle', a
   expect(ambiente.text()).toContain('Desenvolvimento (DEV)')
   expect(ambiente.get('[role=alert]').text()).toContain('Não foi possível atualizar')
   pagina.unmount()
+})
+
+it('ativa o monitor de serviços persistido e restaura o toggle em caso de erro', async () => {
+  const pagina = mount(SistemaPagina)
+  await flushPromises()
+  const monitor = pagina.get('[aria-labelledby=titulo-monitor-servicos]')
+  expect(monitor.text()).toContain('Monitor de serviços contratados')
+  expect(monitor.text()).toContain('Desativado')
+  const toggle = monitor.get<HTMLInputElement>('[role=switch]')
+  expect(toggle.element.checked).toBe(false)
+  await toggle.setValue(true)
+  await flushPromises()
+  expect(alterarMonitorServicos).toHaveBeenCalledExactlyOnceWith(true)
+  expect(toggle.element.checked).toBe(true)
+  expect(monitor.text()).toContain('Ativado')
+  pagina.unmount()
+
+  alterarMonitorServicos.mockRejectedValueOnce(new ErroApi('Indisponível', 503))
+  consultarMonitorServicos.mockResolvedValueOnce({ ativo: true })
+  const paginaComErro = mount(SistemaPagina)
+  await flushPromises()
+  const monitorComErro = paginaComErro.get('[aria-labelledby=titulo-monitor-servicos]')
+  const toggleComErro = monitorComErro.get<HTMLInputElement>('[role=switch]')
+  expect(toggleComErro.element.checked).toBe(true)
+  await toggleComErro.setValue(false)
+  await flushPromises()
+  expect(toggleComErro.element.checked).toBe(true)
+  expect(monitorComErro.get('[role=alert]').text()).toContain('Não foi possível atualizar')
+  paginaComErro.unmount()
 })
 
 describe('credenciais dos serviços', () => {

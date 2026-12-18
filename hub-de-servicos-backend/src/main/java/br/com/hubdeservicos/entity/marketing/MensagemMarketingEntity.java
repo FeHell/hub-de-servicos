@@ -11,14 +11,20 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
 @Table(name = "mensagem_marketing")
+// Campanhas manuais não podem editar ou redisparar uma oportunidade para todos os trabalhadores.
+@SQLRestriction("id_servico_contratado is null")
 public class MensagemMarketingEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
+
+    @Column(name = "id_servico_contratado", updatable = false, unique = true)
+    private UUID idServicoContratado;
 
     @Column(name = "titulo", nullable = false, length = 120)
     private String titulo;
@@ -50,6 +56,13 @@ public class MensagemMarketingEntity {
         this.idAutor = Objects.requireNonNull(idAutor, "idAutor");
         this.criadoEm = Objects.requireNonNull(agora, "agora");
         this.atualizadoEm = agora;
+    }
+
+    public static MensagemMarketingEntity oportunidade(UUID idServico, UUID empresa, String titulo,
+            String conteudo, Instant agora) {
+        var mensagem = new MensagemMarketingEntity(titulo, conteudo, PublicoMarketing.TRABALHADORES, empresa, agora);
+        mensagem.idServicoContratado = Objects.requireNonNull(idServico);
+        return mensagem;
     }
 
     public UUID getId() {

@@ -19,6 +19,9 @@ public final class OportunidadeAdminDTO {
     public enum SituacaoExecucaoAgregada {
         PENDENTE,
         AGENDADO,
+        PROCESSANDO,
+        FALHA,
+        EXPIRADO,
         EXECUTADO,
         CANCELADO,
         MISTA

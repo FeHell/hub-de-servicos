@@ -14,6 +14,14 @@ export interface ServicoExterno {
   configuracoes: ConfiguracaoExterna[]
 }
 
+export interface CreditosHcti {
+  inicio: string | null
+  fim: string | null
+  consumidos: number | null
+  cota: number | null
+  disponiveis: number | null
+}
+
 export interface ParametrosAnuncio {
   precoPushPorData: number
   precoBannerPorPeriodo: number
@@ -55,10 +63,18 @@ export function useConfiguracaoApi() {
     consultarDevMode: () => requisitar<{ devMode: boolean }>(`${base}/dev-mode`),
     alterarDevMode: (devMode: boolean) =>
       requisitar<{ devMode: boolean }>(`${base}/dev-mode`, { metodo: 'PUT', corpo: { devMode } }),
+    consultarMonitorServicos: () => requisitar<{ ativo: boolean }>(`${base}/monitor-servicos`),
+    alterarMonitorServicos: (ativo: boolean) =>
+      requisitar<{ ativo: boolean }>(`${base}/monitor-servicos`, {
+        metodo: 'PUT',
+        corpo: { ativo },
+      }),
     consultarParametrosAnuncio: () => requisitar<ParametrosAnuncio>(parametrosAnuncio),
     atualizarParametrosAnuncio: (dados: ParametrosAnuncio) =>
       requisitar<ParametrosAnuncio>(parametrosAnuncio, { metodo: 'PUT', corpo: dados }),
     listarServicos: () => requisitar<ServicoExterno[]>(servicos),
+    consultarCreditosHcti: (ambiente: 'DEV' | 'PROD') =>
+      requisitar<CreditosHcti>(`${detalheServico('HTML_CSS_TO_IMAGE')}/${ambiente}/creditos`),
     consultarServico: (servico: string) => requisitar<ServicoExterno>(detalheServico(servico)),
     atualizarServico: (servico: string, valores: Record<string, string>) =>
       requisitar<ServicoExterno>(detalheServico(servico), {

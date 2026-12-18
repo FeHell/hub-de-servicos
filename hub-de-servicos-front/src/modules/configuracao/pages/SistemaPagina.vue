@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina.vue'
 import AmbienteGlobalFormulario from '../components/AmbienteGlobalFormulario.vue'
+import MonitorServicosFormulario from '../components/MonitorServicosFormulario.vue'
 import ParametrosAnuncioFormulario from '../components/ParametrosAnuncioFormulario.vue'
 import ServicoExternoFormulario from '../components/ServicoExternoFormulario.vue'
 import { useConfiguracaoApi, type ServicoExterno } from '../services/configuracaoApi'
@@ -14,6 +15,7 @@ const erroServicos = ref('')
 const titulos: Record<string, string> = {
   STONE: 'Stone / Pagar.me — Integração financeira',
   FIREBASE_ANDROID: 'Firebase Cloud Messaging (Android)',
+  HTML_CSS_TO_IMAGE: 'HTML/CSS to Image',
 }
 const campos: Record<string, string> = {
   'stone.dev.accountId': 'ID da conta',
@@ -30,6 +32,14 @@ const campos: Record<string, string> = {
   'firebase.android.prod.projectId': 'ID do projeto Firebase',
   'firebase.android.prod.enabled': 'Envio de notificações',
   'firebase.android.prod.serviceAccountJson': 'Chave JSON da conta de serviço',
+  'hcti.dev.enabled': 'Serviço',
+  'hcti.dev.apiId': 'API ID',
+  'hcti.dev.apiKey': 'API Key',
+  'hcti.dev.creditLimit': 'Cota de créditos por ciclo (opcional)',
+  'hcti.prod.enabled': 'Serviço',
+  'hcti.prod.apiId': 'API ID',
+  'hcti.prod.apiKey': 'API Key',
+  'hcti.prod.creditLimit': 'Cota de créditos por ciclo (opcional)',
 }
 
 async function carregarServicos() {
@@ -50,9 +60,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <CabecalhoPagina titulo="Sistema" descricao="Gerencie o ambiente, os valores de divulgação e os serviços externos." />
+  <CabecalhoPagina
+    titulo="Sistema"
+    descricao="Gerencie o ambiente, os valores de divulgação e os serviços externos."
+  />
 
   <AmbienteGlobalFormulario />
+  <MonitorServicosFormulario />
   <ParametrosAnuncioFormulario />
 
   <section class="servicos" aria-labelledby="titulo-servicos" :aria-busy="carregandoServicos">

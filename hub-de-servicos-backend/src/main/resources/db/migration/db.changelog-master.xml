@@ -51,9 +51,12 @@
     <include file="configuracao/firebase-conta-servico.xml" relativeToChangelogFile="true"/>
     <include file="marketing/notificacao-push-por-usuario.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/parametros-anuncio.xml" relativeToChangelogFile="true"/>
+    <include file="configuracao/monitor-servicos-ativo.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/pagamento-anuncio-cartao.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/pagamento-anuncio-pix.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/cancelamento-pagamento-pix.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/oportunidade-servicos-contratados.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/servico-contratado-pagamento-pendente.xml" relativeToChangelogFile="true"/>
+    <include file="anuncio/monitor-servicos-contratados.xml" relativeToChangelogFile="true"/>
+    <include file="configuracao/html-css-to-image.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

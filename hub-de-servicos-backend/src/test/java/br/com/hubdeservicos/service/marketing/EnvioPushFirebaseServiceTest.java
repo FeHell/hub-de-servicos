@@ -12,6 +12,7 @@ import br.com.hubdeservicos.entity.marketing.PublicoMarketing;
 import br.com.hubdeservicos.entity.marketing.StatusDisparoPush;
 import br.com.hubdeservicos.repository.marketing.InstalacaoPushRepository;
 import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService.Ambiente;
 import br.com.hubdeservicos.service.marketing.DisparosPushService.DestinatarioPushVO;
 import br.com.hubdeservicos.service.marketing.DisparosPushService.PreparacaoDisparoPushVO;
 import com.google.firebase.messaging.BatchResponse;
@@ -24,6 +25,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.stream.IntStream;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -110,6 +115,52 @@ class EnvioPushFirebaseServiceTest {
         verify(entregas).registrarAceite(idEntregaAceita, "projects/projeto/messages/1");
         verify(entregas).registrarFalha(idEntregaFalha, "UNREGISTERED");
         verify(instalacoes).desativarTokens(List.of("token-invalido"), Instant.parse("2026-12-06T12:00:00Z"));
+    }
+
+    @Test
+    void enviaOportunidadeEmLotesDeAteQuinhentosNaOrdemDosTokens() throws Exception {
+        var contexto = new EnvioPushFirebaseService.ContextoOportunidade(UUID.randomUUID(), UUID.randomUUID(),
+                Ambiente.DEV, RELOGIO.instant().plusSeconds(900));
+        var destinos = IntStream.range(0, 1201).mapToObj(i -> destinatario(UUID.randomUUID(), "teste-" + i)).toList();
+        var fcm = mock(FirebaseMessaging.class);
+        when(configuracoes.lerFirebaseAndroid()).thenReturn(
+                new ConfiguracoesExternasService.FirebaseAndroidVO(Ambiente.DEV, "teste", null));
+        when(firebase.paraProjeto("teste", null)).thenReturn(fcm);
+        var tamanhos = new ArrayList<Integer>();
+        var recebidos = new ArrayList<Object>();
+        var aceite = mock(SendResponse.class);
+        when(aceite.isSuccessful()).thenReturn(true);
+        when(aceite.getMessageId()).thenReturn("aceito");
+        when(fcm.sendEachForMulticast(any())).thenAnswer(inv -> {
+            MulticastMessage mensagem = inv.getArgument(0);
+            var tokens = (List<?>) ReflectionTestUtils.getField(mensagem, "tokens");
+            assertThat(ReflectionTestUtils.getField(mensagem, "data").toString())
+                    .contains(contexto.idOportunidade().toString(), contexto.idServico().toString());
+            assertThat(ReflectionTestUtils.getField(mensagem, "androidConfig")).isNotNull();
+            tamanhos.add(tokens.size());
+            recebidos.addAll(tokens);
+            var lote = mock(BatchResponse.class);
+            when(lote.getSuccessCount()).thenReturn(tokens.size());
+            when(lote.getResponses()).thenReturn(Collections.nCopies(tokens.size(), aceite));
+            return lote;
+        });
+        var resultado = service.enviar(preparacao(destinos), contexto);
+        assertThat(tamanhos).containsExactly(500, 500, 201);
+        assertThat(recebidos).containsExactlyElementsOf(destinos.stream().map(DestinatarioPushVO::token).toList());
+        assertThat(resultado.totalAceitos()).isEqualTo(1201);
+    }
+
+    @Test
+    void naoUsaCredenciaisDeOutroAmbiente() {
+        when(configuracoes.lerFirebaseAndroid()).thenReturn(
+                new ConfiguracoesExternasService.FirebaseAndroidVO(Ambiente.PROD, "prod", null));
+        var contexto = new EnvioPushFirebaseService.ContextoOportunidade(UUID.randomUUID(), UUID.randomUUID(),
+                Ambiente.DEV, RELOGIO.instant().plusSeconds(60));
+        var destino = destinatario(UUID.randomUUID(), "teste");
+        var resultado = service.enviar(preparacao(List.of(destino)), contexto);
+        assertThat(resultado.status()).isEqualTo(StatusDisparoPush.FALHOU);
+        verifyNoInteractions(firebase);
+        verify(entregas).marcarPendentesComoFalha(List.of(destino.idEntrega()), "AMBIENTE_ALTERADO");
     }
 
     private PreparacaoDisparoPushVO preparacao(List<DestinatarioPushVO> destinatarios) {

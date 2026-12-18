@@ -114,6 +114,7 @@ public class SegurancaWeb {
                         .requestMatchers(HttpMethod.DELETE, NotificacoesAppController.ROTA + "/fcm").authenticated()
                         .requestMatchers(HttpMethod.GET, NotificacoesAppController.ROTA).authenticated()
                         .requestMatchers("/api/v1/admin/configuracoes/servicos/{servico}",
+                                "/api/v1/admin/configuracoes/servicos/HTML_CSS_TO_IMAGE/{ambiente}/creditos",
                                 "/api/v1/admin/credenciamentos/{id}/payload",
                                 "/api/v1/admin/credenciamentos/tentativas/{tentativa}/diagnostico")
                         .access((identidade, contexto) -> {

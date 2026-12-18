@@ -1,5 +1,7 @@
 # Persistência das contratações de serviços e da oportunidade de trabalho
 
+> A [especificação do monitor de serviços contratados](../2026-12-17-monitor-servicos-contratados/spec.md) complementa esta etapa com o município IBGE da oportunidade e a execução automática de PUSH. As exclusões de agendamento abaixo descrevem apenas a etapa inicial.
+
 ## Objetivo
 
 Centralizar a oportunidade de trabalho da empresa empregadora e registrar individualmente cada serviço contratado (cada envio de push pago e cada período de banner pago), vinculando-os ao pagamento que os confirmou. O Android passa a coletar a jornada de trabalho no formulário de anúncio, separada dos horários de disparo de push, e o botão "Continuar para o pagamento" passa a exibir "Concluir". No cartão, a contratação persiste quando o backend reconhece o pagamento como `PAGO`. No PIX, a oportunidade é criada já na geração do QR Code, com os serviços `PENDENTE`, e a confirmação posterior (consulta ou webhook da Pagar.me) os promove para `PAGO`. O front administrativo (`hub-de-servicos-front`) ganha, no menu Marketing, uma pesquisa paginada de oportunidades e uma tela de detalhe com todas as informações persistidas do fluxo, incluindo o estorno administrativo de pagamentos `PAGO`.

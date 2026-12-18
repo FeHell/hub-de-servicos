@@ -6,6 +6,14 @@ Este arquivo contém as instruções permanentes do repositório. Consulte-o ant
 
 `DEV_MODE` é a única seleção global de ambiente da plataforma. Quando está ativo, todos os recursos que dependem de integrações externas devem usar, juntos, os dados e as credenciais de DEV correspondentes; quando está inativo, devem usar, juntos, os dados e as credenciais de PROD. Isso se aplica a Stone/Pagar.me e Firebase, e a integrações futuras. Não criar seletores independentes por recurso nem trocar o modo global apenas para executar uma operação administrativa direcionada a outro ambiente. A configuração administrativa pode preparar ou consultar DEV e PROD explicitamente, sem alterar o `DEV_MODE` global.
 
+## Configurações e ativação de funcionalidades
+
+Nas próximas atividades, nunca criar dependência de `Run Configurations → Arguments` do Eclipse para configurar ou habilitar recursos. A aplicação deve funcionar sem exigir que o desenvolvedor adicione argumentos à execução.
+
+Sempre que uma funcionalidade precisar de uma variável configurável, credencial, parâmetro ou controle de ativação, persistir o valor na tabela `configuracao_sistema` por meio do fluxo de configurações do backend. Incluir na mesma entrega a migration Liquibase necessária e, em **Configurações do sistema** do painel administrativo, o campo para informar ou editar o valor ou o controle para ativar e desativar a função. Aplicar a configuração salva sem depender de alterações na IDE.
+
+Respeitar o `DEV_MODE` global para valores por ambiente. Restringir a edição aos administradores autorizados, auditar as mudanças e proteger valores sensíveis com a criptografia existente. Nunca gravar segredos nas migrations, nos logs ou na auditoria. Verificar a persistência, a leitura após salvar e o efeito da configuração na funcionalidade.
+
 ## Barreira obrigatória para mudanças de persistência no backend
 
 Ao autorizar a implementação de uma atividade que exija migration, o usuário também autoriza a aplicação das migrations correspondentes no banco local de desenvolvimento `hub_de_servicos`, schema `public`. Essa autorização permanente vale apenas para esse banco local; nunca aplicar migrations em homologação ou produção sem autorização explícita para o ambiente nomeado. Antes de aplicar, confirmar que a conexão aponta para `hub_de_servicos/public`, revisar o changelog e sua prévia SQL e preservar `ddl-auto: validate`. Não pedir nova autorização para a migration local da atividade já autorizada; se as credenciais ou a conexão local não estiverem disponíveis, informar essa limitação e pedir somente o acesso necessário.

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261217-monitor-servicos-contratados" author="hub">
+        <sql><![CDATA[
+            ALTER TABLE public.oportunidade_trabalho
+                ADD COLUMN codigo_municipio_ibge integer REFERENCES public.municipio_ibge(codigo_ibge);
+            ALTER TABLE public.servico_contratado
+                ADD COLUMN id_reserva uuid,
+                ADD COLUMN reserva_ate timestamptz,
+                ADD COLUMN tentativas integer NOT NULL DEFAULT 0,
+                ADD COLUMN proxima_tentativa_em timestamptz,
+                ADD COLUMN motivo_execucao varchar(120),
+                DROP CONSTRAINT ck_servico_contratado_situacao_execucao,
+                ADD CONSTRAINT ck_servico_contratado_situacao_execucao CHECK
+                    (situacao_execucao IN ('PENDENTE','AGENDADO','PROCESSANDO','EXECUTADO','CANCELADO','FALHA','EXPIRADO'));
+            CREATE INDEX ix_servico_contratado_fila ON public.servico_contratado (tipo_servico, inicio_em, id)
+                WHERE situacao_pagamento = 'PAGO' AND situacao_execucao IN ('PENDENTE','AGENDADO','PROCESSANDO');
+            ALTER TABLE public.mensagem_marketing ADD COLUMN id_servico_contratado uuid
+                UNIQUE REFERENCES public.servico_contratado(id);
+        ]]></sql>
+        <rollback>
+            <sql>
+                ALTER TABLE public.mensagem_marketing DROP COLUMN id_servico_contratado;
+                DROP INDEX public.ix_servico_contratado_fila;
+                ALTER TABLE public.servico_contratado
+                    DROP CONSTRAINT ck_servico_contratado_situacao_execucao,
+                    ADD CONSTRAINT ck_servico_contratado_situacao_execucao CHECK
+                        (situacao_execucao IN ('PENDENTE','AGENDADO','EXECUTADO','CANCELADO')),
+                    DROP COLUMN id_reserva, DROP COLUMN reserva_ate, DROP COLUMN tentativas,
+                    DROP COLUMN proxima_tentativa_em, DROP COLUMN motivo_execucao;
+                ALTER TABLE public.oportunidade_trabalho DROP COLUMN codigo_municipio_ibge;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

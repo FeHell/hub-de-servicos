@@ -165,9 +165,10 @@ class OportunidadeFluxoPostgresTest {
         UUID oportunidadeId = jdbc.queryForObject(
                 "select id from oportunidade_trabalho where id_usuario = ?", UUID.class, empresa.id);
         var oportunidade = jdbc.queryForMap(
-                "select id_aplicacao, localizacao_latitude, localizacao_longitude, localizacao_rotulo "
+                "select id_aplicacao, codigo_municipio_ibge, localizacao_latitude, localizacao_longitude, localizacao_rotulo "
                         + "from oportunidade_trabalho where id = ?", oportunidadeId);
         assertThat(oportunidade.get("id_aplicacao")).isEqualTo(idAplicacaoApp);
+        assertThat(oportunidade.get("codigo_municipio_ibge")).isEqualTo(3550308);
         assertThat((BigDecimal) oportunidade.get("localizacao_latitude")).isEqualByComparingTo("-23.550520");
         assertThat((BigDecimal) oportunidade.get("localizacao_longitude")).isEqualByComparingTo("-46.633308");
         assertThat(oportunidade.get("localizacao_rotulo")).isEqualTo("Centro, São Paulo - SP");
@@ -687,6 +688,8 @@ class OportunidadeFluxoPostgresTest {
         enviar(put(APP + "/perfil"), conta.token,
                 Map.of("nome", nome, "telefone", telefone)).andExpect(status().isOk());
         enviar(put(APP + "/perfil/papeis/EMPRESA"), conta.token, Map.of("selecionado", true))
+                .andExpect(status().isOk());
+        enviar(put(APP + "/perfil/localizacao/manual"), conta.token, Map.of("codigoIbge", 3550308))
                 .andExpect(status().isOk());
         enviar(put(APP + "/perfil/localizacao-vaga"), conta.token,
                 Map.of("latitude", -23.550520, "longitude", -46.633308, "rotulo", "  Centro,   São Paulo - SP "))

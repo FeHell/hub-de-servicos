@@ -171,7 +171,7 @@ class AdministracaoOportunidadeServiceTest {
     }
 
     private static OportunidadeTrabalhoEntity oportunidade() {
-        return new OportunidadeTrabalhoEntity(OPORTUNIDADE, USUARIO, APLICACAO, null, null, null, AGORA);
+        return new OportunidadeTrabalhoEntity(OPORTUNIDADE, USUARIO, APLICACAO, null, null, null, null, AGORA);
     }
 
     private static ServicoContratadoEntity servico(UUID idPagamentoCartao, UUID idPagamentoPix) {

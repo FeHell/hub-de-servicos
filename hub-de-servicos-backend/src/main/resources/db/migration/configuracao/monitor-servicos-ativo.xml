@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261217-monitor-servicos-ativo" author="hub">
+        <sql>
+            INSERT INTO configuracao_sistema (id, servico, chave, valor, descricao, tipo, status, sensivel) VALUES
+                ('b17a2026-1217-4d1a-9c2e-000000000001', 'SISTEMA', 'MONITOR_SERVICOS_ATIVO', 'false',
+                 'Ativa o monitor de serviços contratados (Spring Scheduling) no painel administrativo.', 'BOOLEANO', 'ATIVO', false);
+            ALTER TABLE configuracao_sistema ADD CONSTRAINT ck_configuracao_monitor_servicos
+                CHECK (servico &lt;&gt; 'SISTEMA' OR chave &lt;&gt; 'MONITOR_SERVICOS_ATIVO' OR valor IN ('true', 'false'));
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE configuracao_sistema DROP CONSTRAINT ck_configuracao_monitor_servicos;
+                DELETE FROM configuracao_sistema WHERE servico = 'SISTEMA' AND chave = 'MONITOR_SERVICOS_ATIVO';
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -99,6 +99,7 @@ public class PagamentoPixService {
         validarAmbienteAtual(conta);
         String recebedor = validarRecebedor(conta.getRecipientMaster());
         var usuario = usuarios.findById(idUsuario).orElseThrow();
+        ContratacaoOportunidadeService.validarMunicipioPush(pedido.push(), usuario);
         String documentoPagador = usuario.getDocumentoPagador();
         validarPagador(usuario, documentoPagador);
         var enderecoCobranca = enderecoCobranca(usuario);

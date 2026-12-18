@@ -23,6 +23,7 @@ import br.com.hubdeservicos.dto.autenticacao.UsuarioAutenticadoBean;
 import br.com.hubdeservicos.dto.configuracao.ContratosConfiguracao.ParametrosAnuncioBean;
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
+import br.com.hubdeservicos.entity.usuario.MunicipioEntity;
 import br.com.hubdeservicos.entity.usuario.StatusUsuario;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
 import br.com.hubdeservicos.repository.app.PagamentoAnuncioPixRepository;
@@ -81,6 +82,15 @@ class PagamentoPixServiceTest {
         servico = new PagamentoPixService(usuarios, persistencia, parametros, ambientes,
                 autenticacaoPagarme, clientePagarme, autenticacao, permissoes, json, RELOGIO,
                 new JornadaTrabalhoValidador(RELOGIO));
+    }
+
+    @Test
+    void exigeMunicipioAntesDeCobrarPushSemAfetarBanner() {
+        var empresa = new UsuarioEntity("empresa", "hash", "empresa@example.test", StatusUsuario.ATIVO);
+        ContratacaoOportunidadeService.validarMunicipioPush(false, empresa);
+        assertThatThrownBy(() -> ContratacaoOportunidadeService.validarMunicipioPush(true, empresa))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        erro -> assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
     }
 
     @Test
@@ -360,6 +370,7 @@ class PagamentoPixServiceTest {
         var usuario = new UsuarioEntity("empresa@example.test", "hash", "empresa@example.test",
                 StatusUsuario.ATIVO);
         usuario.atualizarNome("Empresa Teste");
+        usuario.atualizarMunicipio(mock(MunicipioEntity.class), AGORA, true);
         usuario.atualizarTelefone("+5511988887777");
         usuario.atualizarDocumentoPagador("32359813811");
         usuario.atualizarEnderecoCobranca("01001000", "Rua Teste", "123", "Sala 2", "Centro",

@@ -145,6 +145,16 @@ A classificação de visitante ou analista fica disponível na sessão. A autori
 
 ## Configuração de serviços externos
 
+### HTML/CSS to Image
+
+Em **Configurações → Sistema → HTML/CSS to Image**, preencha o API ID e a API Key do ambiente desejado, ative o serviço e salve. O [painel de chaves](https://htmlcsstoimage.com/dashboard/api-keys) permite conceder somente `usage:read` para esta etapa. Uma chave vazia na edição conserva o segredo já criptografado. Os dois ambientes começam desativados e seguem o `DEV_MODE` global. Não é necessário configurar argumentos no Eclipse.
+
+O botão **Testar conexão e consultar créditos** usa `GET /api/v1/admin/configuracoes/servicos/HTML_CSS_TO_IMAGE/{ambiente}/creditos` com DEV ou PROD. A consulta usa as credenciais salvas naquele ambiente sem trocar o ambiente global. O backend precisa de acesso HTTPS a `hcti.io`. A única chamada ao provedor é `GET /v1/usage`. Não há geração de imagem.
+
+O [histórico de uso do HCTI](https://docs.htmlcsstoimage.com/management-api/usage/) fornece o consumo do ciclo em UTC. A cota é opcional e deve ser atualizada ao trocar o plano. O saldo estimado é a diferença entre a cota informada e o consumo, com mínimo zero. Sem ciclo vigente ou sem cota, o saldo fica indisponível. Chaves da mesma organização compartilham os créditos.
+
+### Proteção das credenciais
+
 As credenciais externas são configuradas em **Configurações → Sistema**. O painel administrativo mantém o ambiente global DEV/PROD e os dados da Stone/Pagar.me. A chave mestra `HUB_CONFIGURACAO_CHAVE_MESTRA` deve ter 32 bytes aleatórios codificados em Base64, permanecer estável entre reinicializações e réplicas do mesmo ambiente e ser mantida fora do repositório e do banco. Credenciais sensíveis são protegidas com AES-256-GCM; a auditoria guarda somente o serviço, a configuração, o operador e a aplicação.
 
 A autorização das rotas exige `PLATAFORMA_ADMINISTRAR` na aplicação reservada.
@@ -153,6 +163,8 @@ A autorização das rotas exige `PLATAFORMA_ADMINISTRAR` na aplicação reservad
 | --- | --- |
 | `GET /api/v1/admin/configuracoes/dev-mode` | Consulta o ambiente ativo. |
 | `PUT /api/v1/admin/configuracoes/dev-mode` | Atualiza o ambiente global DEV/PROD. |
+| `GET /api/v1/admin/configuracoes/monitor-servicos` | Consulta a ativação persistida do monitor de serviços contratados (`{"ativo":false}` no seed). |
+| `PUT /api/v1/admin/configuracoes/monitor-servicos` | Atualiza `MONITOR_SERVICOS_ATIVO` em `configuracao_sistema`; o monitor lê o valor a cada ciclo (10s), sem reiniciar o backend. |
 | `GET /api/v1/admin/configuracoes/servicos` | Lista serviços e metadados de configuração. |
 | `GET /api/v1/admin/configuracoes/servicos/{servico}` | Consulta configurações do serviço. A resposta usa `Cache-Control: no-store`. |
 | `PUT /api/v1/admin/configuracoes/servicos/{servico}` | Atualiza os valores enviados no objeto `valores`. Campos secretos vazios preservam os valores existentes. |
@@ -274,7 +286,27 @@ O catálogo versionado `municipios-ibge.csv` foi extraído da [API de Localidade
 
 O changeset de unificação preserva as concessões administrativas e agrega as seleções positivas antigas do aplicativo. Depois da migration, reinicie o backend para que a execução passe a consultar apenas `usuario_permissao_plataforma`.
 
-O [planejamento de notificações de oportunidades](docs/planejamento-notificacoes-push.md) continua descrevendo uma etapa futura, separada das campanhas administrativas de Marketing.
+O [planejamento de notificações de oportunidades](docs/planejamento-notificacoes-push.md) documenta também etapas futuras, como preferências de público e canais adicionais.
+
+### Monitor de serviços contratados
+
+O [monitor de oportunidades](../.agents/.specs/2026-12-17-monitor-servicos-contratados/spec.md) inicia com o Spring e consulta a fila no PostgreSQL. O log de inicialização mostra os tipos habilitados e limites. Somente `PUSH` tem processador. O perfil de bootstrap administrativo não agenda tarefas. A migration `20261217-monitor-servicos-contratados` adiciona o município à oportunidade, os controles de reserva e recuperação, um índice parcial da fila e um vínculo único da mensagem automática com o serviço. A ativação é a configuração persistida `MONITOR_SERVICOS_ATIVO` em `configuracao_sistema` (seed `false`, changeset `20261217-monitor-servicos-ativo`), controlada em **Configurações → Sistema → Monitor de serviços contratados** e relida a cada ciclo — ligar/desligar no painel não exige reiniciar o backend nem argumentos de execução. As demais propriedades abaixo são operacionais (intervalo/limites) e continuam via configuração do Spring.
+
+| Propriedade do backend | Padrão | Uso |
+| --- | --- | --- |
+| `hub.monitor.intervalo-ms` | `10000` | Espera após cada ciclo |
+| `hub.monitor.atraso-inicial-ms` | `0` | Espera antes do primeiro ciclo |
+| `hub.monitor.limite-ciclo` | `50` | Serviços por ciclo, de 1 a 1000 |
+| `hub.monitor.paralelismo` | `5` | Execuções em paralelo por instância, de 1 a 20 |
+| `hub.monitor.duracao-reserva` | `5m` | Prazo renovado a cada lote |
+| `hub.monitor.tolerancia` | `30m` | Atraso máximo, limitado também pela validade da jornada |
+| `hub.monitor.max-tentativas` | `4` | Tentativas por serviço, de 1 a 4 |
+
+Para novas contratações com push, a empresa precisa de município definido na Home. A oportunidade mantém uma cópia do código IBGE do perfil no momento da contratação. A localização livre do mapa não determina o município. Oportunidades antigas sem esse vínculo não geram disparos automáticos. O público considera o município atual e o papel ativo dos trabalhadores no app, excluindo o contratante. O pagamento precisa estar confirmado no mesmo ambiente global usado pelo Firebase.
+
+Cada serviço tem um disparo próprio. O disparador envia lotes de até 500 tokens por chamada do SDK, com TTL limitado ao prazo restante. Uma falha temporária permite nova tentativa após 30 s, 1 min e 5 min, com mínimo de um minuto para cota. Somente as entregas pendentes ou de erro temporário são elegíveis na retomada. Uma entrega com resultado desconhecido após interrupção recebe `RESULTADO_INDETERMINADO` e exige revisão. A autorização para a caixa de entrada do app continua dependendo de um aceite do FCM.
+
+Para diagnóstico, consultar `situacao_execucao`, `tentativas`, `reserva_ate`, `proxima_tentativa_em` e `motivo_execucao` em `servico_contratado`. O histórico de disparos automáticos pode ser localizado pelo vínculo `mensagem_marketing.id_servico_contratado` e fica separado das campanhas editáveis do painel.
 
 ## Ambiente global e credenciamento empresarial
 

@@ -189,6 +189,8 @@ class PagamentoPixAppPostgresTest {
                 .andExpect(status().isOk());
         enviar(put(PERFIL + "/papeis/EMPRESA"), conta, Map.of("selecionado", true))
                 .andExpect(status().isOk());
+        enviar(put(PERFIL + "/localizacao/manual"), conta, Map.of("codigoIbge", 3550308))
+                .andExpect(status().isOk());
         return conta;
     }
 

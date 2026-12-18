@@ -1,5 +1,7 @@
 # Tasks: contratações de serviços e oportunidade de trabalho
 
+As tarefas de execução automática de PUSH estão no [monitor de serviços contratados](../2026-12-17-monitor-servicos-contratados/tasks.md).
+
 ## Alternância entre PIX e cartão
 
 - [x] Liberar as trocas no Android até a conclusão e limpar a tentativa anterior, inclusive ao tocar novamente em PIX.

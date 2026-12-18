@@ -3,6 +3,7 @@ package br.com.hubdeservicos.service.marketing;
 import br.com.hubdeservicos.dto.marketing.ContratosMarketing.ResultadoPush;
 import br.com.hubdeservicos.entity.marketing.DisparoPushEntity;
 import br.com.hubdeservicos.entity.marketing.EntregaPushEntity;
+import br.com.hubdeservicos.entity.marketing.MensagemMarketingEntity;
 import br.com.hubdeservicos.entity.marketing.NotificacaoPushEntity;
 import br.com.hubdeservicos.entity.marketing.StatusDisparoPush;
 import br.com.hubdeservicos.repository.marketing.DisparoPushRepository;
@@ -55,6 +56,15 @@ public class DisparosPushService {
         this.entregas = entregas;
         this.processamentoEntregas = processamentoEntregas;
         this.relogio = relogio;
+    }
+
+    @Transactional
+    public DisparoPushEntity criarParaOportunidade(UUID servico, UUID empresa, String titulo, String corpo) {
+        var agora = relogio.instant();
+        var mensagem = mensagens.saveAndFlush(MensagemMarketingEntity.oportunidade(
+                servico, empresa, titulo, corpo, agora));
+        return disparos.saveAndFlush(new DisparoPushEntity(mensagem.getId(), empresa, titulo, corpo,
+                mensagem.getPublico(), agora));
     }
 
     @Transactional
