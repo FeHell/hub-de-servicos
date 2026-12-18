@@ -69,7 +69,7 @@ onMounted(carregar)
         <strong aria-hidden="true">{{ ativo ? 'Ativado' : 'Desativado' }}</strong>
       </label>
       <p>
-        Busca serviços vencidos e dispara os pushes das oportunidades.
+        Prepara os banners após a confirmação do pagamento e envia os pushes no horário contratado.
         <strong>{{ atual ? 'Ativado' : 'Desativado' }}</strong>
       </p>
       <p v-if="ocupado" role="status">Salvando monitor de serviços…</p>

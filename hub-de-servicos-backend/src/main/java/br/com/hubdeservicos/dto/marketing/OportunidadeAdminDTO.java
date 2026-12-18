@@ -74,6 +74,7 @@ public final class OportunidadeAdminDTO {
             long valorCentavos,
             SituacaoPagamentoServico situacaoPagamento,
             SituacaoExecucaoServico situacaoExecucao,
+            String motivoExecucao,
             Instant criadoEm,
             Instant atualizadoEm) {
     }

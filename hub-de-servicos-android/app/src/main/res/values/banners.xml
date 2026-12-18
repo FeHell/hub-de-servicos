@@ -1,0 +1,9 @@
+<resources>
+    <string name="banner_anterior">Anúncio anterior</string>
+    <string name="banner_proximo">Próximo anúncio</string>
+    <string name="banner_posicao">Ver vagas · %1$d de %2$d</string>
+    <string name="banner_detalhes">Ver vagas e jornadas</string>
+    <string name="banner_vagas">Oportunidade de trabalho</string>
+    <string name="banner_jornadas">Jornadas de trabalho (horário de Brasília)</string>
+    <string name="banner_descricao">Anúncio de vagas. %1$s. %2$s. Abrir detalhes.</string>
+</resources>

@@ -116,6 +116,9 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
                         private val apiAnuncio: AnuncioApi,
                         private val buscarTokenPush: (((String) -> Unit) -> Unit) = {}) {
     private val fila = Executors.newSingleThreadExecutor()
+    internal val bannersHome = BannersHome(fila, registrar = { id ->
+        sessao.autenticado { acesso -> apiAnuncio.registrarVisualizacaoBanner(acesso, id) }
+    }) { sessao.autenticado(apiAnuncio::consultarBanners) }
     private val filaCep = Executors.newSingleThreadExecutor()
     private val filaQrPix = Executors.newSingleThreadExecutor()
     private val viaCep = ViaCep()
@@ -809,6 +812,10 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
 
     private fun atualizar(novoEstado: Estado) {
         estado = novoEstado.protegerTelaFinanceira()
+        val trabalhador = estado.tela == Tela.HOME &&
+            estado.perfil?.papeis?.contains(PapelUsuario.TRABALHADOR) == true
+        if (!trabalhador) bannersHome.sair()
+        else if (!estado.carregando && observador != null) estado.usuario?.id?.let(bannersHome::entrar)
         observador?.invoke(estado)
     }
 

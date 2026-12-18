@@ -18,8 +18,17 @@ public class NotificacaoPushEntity {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    @Column(name = "id_disparo", nullable = false, updatable = false)
+    @Column(name = "id_disparo", updatable = false)
     private UUID idDisparo;
+
+    @Column(name = "id_oportunidade_banner", updatable = false)
+    private UUID idOportunidadeBanner;
+
+    @Column(name = "visualizada_em", updatable = false)
+    private Instant visualizadaEm;
+
+    @Column(name = "conteudo_banner", columnDefinition = "text", updatable = false)
+    private String conteudoBanner;
 
     @Column(name = "id_usuario", nullable = false, updatable = false)
     private UUID idUsuario;
@@ -50,6 +59,10 @@ public class NotificacaoPushEntity {
     public UUID getIdDisparo() {
         return idDisparo;
     }
+
+    public UUID getIdOportunidadeBanner() { return idOportunidadeBanner; }
+    public Instant getVisualizadaEm() { return visualizadaEm; }
+    public String getConteudoBanner() { return conteudoBanner; }
 
     public UUID getIdUsuario() {
         return idUsuario;

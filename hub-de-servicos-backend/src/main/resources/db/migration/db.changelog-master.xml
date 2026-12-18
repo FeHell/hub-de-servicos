@@ -59,4 +59,6 @@
     <include file="anuncio/servico-contratado-pagamento-pendente.xml" relativeToChangelogFile="true"/>
     <include file="anuncio/monitor-servicos-contratados.xml" relativeToChangelogFile="true"/>
     <include file="configuracao/html-css-to-image.xml" relativeToChangelogFile="true"/>
+    <include file="anuncio/banner-oportunidade.xml" relativeToChangelogFile="true"/>
+    <include file="marketing/notificacao-banner.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

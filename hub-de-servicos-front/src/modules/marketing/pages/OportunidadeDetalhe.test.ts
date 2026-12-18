@@ -106,9 +106,11 @@ const detalheBase: DadosOportunidade = {
 async function montar(
   consultar = vi.fn().mockResolvedValue(detalheBase),
   estornar = vi.fn().mockResolvedValue(detalheBase),
+  reprocessarBanner = vi.fn(),
 ) {
   vi.mocked(useOportunidadesApi).mockReturnValue({
     pesquisar: vi.fn(),
+    reprocessarBanner,
     consultar,
     estornar,
   } as unknown as ReturnType<typeof useOportunidadesApi>)
@@ -144,6 +146,53 @@ async function montar(
 }
 
 describe('detalhe administrativo da oportunidade de trabalho', () => {
+  it('exibe o fim de cada período do banner em Brasília e sua duração real, inclusive no dia seguinte', async () => {
+    const detalhe = structuredClone(detalheBase)
+    const banner = detalhe.servicos.find((s) => s.tipoServico === 'BANNER')!
+    banner.inicioEm = '2026-12-18T11:09:00Z'
+    banner.fimEm = '2026-12-18T21:09:00Z'
+    detalhe.servicos.push({
+      ...banner,
+      id: '77777777-7777-4777-8777-777777777778',
+      sequencia: 2,
+      inicioEm: banner.fimEm,
+      fimEm: '2026-12-19T04:09:00Z',
+    })
+    const { tela } = await montar(vi.fn().mockResolvedValue(detalhe))
+    const inicios = tela.findAll('[data-rotulo="Início do agendamento"]')
+    const fins = tela.findAll('[data-rotulo="Fim do agendamento"]')
+    expect(inicios[1]!.text()).toContain('08:09')
+    expect(fins[0]!.text()).toBe('—')
+    expect(fins[1]!.text()).toContain('18:09')
+    expect(fins[1]!.text()).toContain('10 horas')
+    expect(fins[2]!.text()).toContain('19/12/2026')
+    expect(fins[2]!.text()).toContain('01:09')
+    expect(fins[2]!.text()).toContain('7 horas')
+  })
+  it('reagenda apenas o banner com falha mediante confirmação e sem estornar', async () => {
+    const detalhe = structuredClone(detalheBase)
+    const banner = detalhe.servicos.find((s) => s.tipoServico === 'BANNER')!
+    banner.situacaoExecucao = 'FALHA'
+    banner.motivoExecucao = 'HCTI_RESULTADO_INCERTO'
+    const enviar = vi.fn().mockResolvedValue(undefined)
+    const consultar = vi.fn().mockResolvedValueOnce(detalhe).mockResolvedValue(detalheBase)
+    const { tela, estornar } = await montar(consultar, vi.fn(), enviar)
+    expect(tela.text()).toContain('HCTI_RESULTADO_INCERTO')
+    await tela
+      .findAll('button')
+      .find((b) => b.text() === 'Reprocessar banner')!
+      .trigger('click')
+    expect(enviar).not.toHaveBeenCalled()
+    await tela
+      .findAll('button')
+      .find((b) => b.text() === 'Confirmar geração')!
+      .trigger('click')
+    await flushPromises()
+    expect(enviar).toHaveBeenCalledExactlyOnceWith(detalhe.id)
+    expect(estornar).not.toHaveBeenCalled()
+    expect(tela.text()).toContain('reenviado à fila')
+    expect(tela.text()).not.toContain('Reprocessar banner')
+  })
   it('exibe todos os dados persistidos do fluxo de cartão sem JSON bruto e preserva a volta', async () => {
     const { tela, router, consultar } = await montar()
 

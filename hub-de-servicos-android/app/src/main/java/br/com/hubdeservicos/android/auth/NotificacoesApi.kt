@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 data class NotificacaoPush(
     val id: String,
-    val idDisparo: String,
+    val idDisparo: String?,
     val titulo: String,
     val conteudo: String,
     val criadaEm: String,
@@ -13,7 +13,7 @@ data class NotificacaoPush(
     companion object {
         internal fun de(json: JSONObject) = NotificacaoPush(
             json.getString("id"),
-            json.getString("idDisparo"),
+            if (json.isNull("idDisparo")) null else json.getString("idDisparo"),
             json.getString("titulo"),
             json.getString("conteudo"),
             json.getString("criadaEm"),

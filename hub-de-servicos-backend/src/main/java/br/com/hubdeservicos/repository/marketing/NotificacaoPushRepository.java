@@ -11,39 +11,32 @@ import org.springframework.data.repository.query.Param;
 
 public interface NotificacaoPushRepository extends JpaRepository<NotificacaoPushEntity, UUID> {
 
-    @Query(value = """
-            select n from NotificacaoPushEntity n
-            where n.idUsuario = :idUsuario
-              and n.idAplicacao = :idAplicacao
-              and exists (
+    // Avisos de banner têm histórico próprio. Apenas um push aceito pelo FCM entra na gaveta.
+    String VISIVEL = """
+            from NotificacaoPushEntity n
+            where n.idUsuario = :idUsuario and n.idAplicacao = :idAplicacao
+              and (
+                (n.idDisparo is not null and exists (
                     select 1 from EntregaPushEntity e
                     where e.idNotificacao = n.id
                       and e.status = br.com.hubdeservicos.entity.marketing.StatusEntregaPush.ACEITO
+                ))
+                or (n.idOportunidadeBanner is not null and exists (
+                    select 1 from ServicoContratadoEntity s
+                    left join PagamentoAnuncioEntity c on c.id = s.idPagamentoAnuncio
+                    left join PagamentoAnuncioPixEntity p on p.id = s.idPagamentoAnuncioPix
+                    where s.idOportunidade = n.idOportunidadeBanner
+                      and s.tipoServico = br.com.hubdeservicos.entity.app.TipoServicoContratado.BANNER
+                      and coalesce(c.ambiente,p.ambiente) = :ambiente
+                ))
               )
-            """, countQuery = """
-            select count(n) from NotificacaoPushEntity n
-            where n.idUsuario = :idUsuario
-              and n.idAplicacao = :idAplicacao
-              and exists (
-                    select 1 from EntregaPushEntity e
-                    where e.idNotificacao = n.id
-                      and e.status = br.com.hubdeservicos.entity.marketing.StatusEntregaPush.ACEITO
-              )
-            """)
-    Page<NotificacaoPushEntity> listarCaixaDeEntrada(@Param("idUsuario") UUID idUsuario,
-            @Param("idAplicacao") UUID idAplicacao, Pageable pagina);
+            """;
 
-    @Query("""
-            select n from NotificacaoPushEntity n
-            where n.id = :id
-              and n.idUsuario = :idUsuario
-              and n.idAplicacao = :idAplicacao
-              and exists (
-                    select 1 from EntregaPushEntity e
-                    where e.idNotificacao = n.id
-                      and e.status = br.com.hubdeservicos.entity.marketing.StatusEntregaPush.ACEITO
-              )
-            """)
+    @Query(value = "select n " + VISIVEL, countQuery = "select count(n) " + VISIVEL)
+    Page<NotificacaoPushEntity> listarCaixaDeEntrada(@Param("idUsuario") UUID idUsuario,
+            @Param("idAplicacao") UUID idAplicacao, @Param("ambiente") String ambiente, Pageable pagina);
+
+    @Query("select n " + VISIVEL + " and n.id = :id")
     Optional<NotificacaoPushEntity> buscarVisivel(@Param("id") UUID id, @Param("idUsuario") UUID idUsuario,
-            @Param("idAplicacao") UUID idAplicacao);
+            @Param("idAplicacao") UUID idAplicacao, @Param("ambiente") String ambiente);
 }

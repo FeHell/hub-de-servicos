@@ -19,6 +19,16 @@ export function formatarDataIso(valor: string | null | undefined) {
   return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : valor
 }
 
+export function duracaoBanner(inicio: string | null, fim: string | null) {
+  if (!inicio || !fim) return ''
+  const minutos = Math.round((Date.parse(fim) - Date.parse(inicio)) / 60_000)
+  if (!Number.isFinite(minutos) || minutos <= 0) return 'Confira o período'
+  const horas = Math.floor(minutos / 60)
+  return minutos % 60
+    ? `${horas} h ${minutos % 60} min`
+    : `${horas} ${horas === 1 ? 'hora' : 'horas'}`
+}
+
 export function formatarHora(valor: string | null | undefined) {
   if (!valor) return '—'
   return valor.slice(0, 5)

@@ -12,6 +12,7 @@ import br.com.hubdeservicos.entity.marketing.NotificacaoPushEntity;
 import br.com.hubdeservicos.entity.marketing.PublicoMarketing;
 import br.com.hubdeservicos.repository.marketing.DisparoPushRepository;
 import br.com.hubdeservicos.repository.marketing.NotificacaoPushRepository;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -39,14 +40,21 @@ class ConsultaNotificacoesAppServiceTest {
 
     private final Clock relogio = mock(Clock.class);
 
+    private final AmbienteServicosService ambientes = mock(AmbienteServicosService.class);
+
+    @org.junit.jupiter.api.BeforeEach
+    void modoDev() {
+        when(ambientes.atual()).thenReturn(AmbienteServicosService.Ambiente.DEV);
+    }
+
     private final ConsultaNotificacoesAppService service = new ConsultaNotificacoesAppService(notificacoes, disparos,
-            relogio);
+            relogio, ambientes);
 
     @Test
     void listaTrazTituloEConteudoDoRetratoDoDisparo() {
         var notificacao = notificacao();
         var disparo = disparo();
-        when(notificacoes.listarCaixaDeEntrada(eq(ID_USUARIO), eq(ID_APLICACAO), any(Pageable.class)))
+        when(notificacoes.listarCaixaDeEntrada(eq(ID_USUARIO), eq(ID_APLICACAO), eq("DEV"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(notificacao)));
         when(disparos.findById(ID_DISPARO)).thenReturn(Optional.of(disparo));
 
@@ -62,13 +70,31 @@ class ConsultaNotificacoesAppServiceTest {
     }
 
     @Test
+    void avisoDeBannerNaoDependeDeDisparoNemMarcaLeituraNaExibicao() {
+        var aviso = mock(NotificacaoPushEntity.class);
+        var oportunidade = UUID.randomUUID();
+        when(aviso.getIdOportunidadeBanner()).thenReturn(oportunidade);
+        when(aviso.getVisualizadaEm()).thenReturn(CRIADA_EM);
+        when(aviso.getConteudoBanner()).thenReturn("Garçom · 19/12/2026 · 09:00");
+        when(notificacoes.listarCaixaDeEntrada(eq(ID_USUARIO), eq(ID_APLICACAO), eq("DEV"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(aviso)));
+        var item = service.listar(ID_USUARIO, ID_APLICACAO, 0, 20).getItens().getFirst();
+        assertThat(item.getIdDisparo()).isNull();
+        assertThat(item.getIdOportunidadeBanner()).isEqualTo(oportunidade);
+        assertThat(item.getVisualizadaEm()).isEqualTo(CRIADA_EM);
+        assertThat(item.getLidaEm()).isNull();
+        assertThat(item.getConteudo()).contains("Garçom");
+        org.mockito.Mockito.verifyNoInteractions(disparos);
+    }
+
+    @Test
     void marcarLidaEIdempotentePreservandoPrimeiroInstante() {
         var notificacao = notificacao();
         var disparo = disparo();
         UUID idNotificacao = UUID.fromString("44444444-4444-4444-8444-444444444444");
         Instant primeiraLeitura = Instant.parse("2026-12-07T13:00:00Z");
         Instant segundaLeitura = Instant.parse("2026-12-07T14:00:00Z");
-        when(notificacoes.buscarVisivel(idNotificacao, ID_USUARIO, ID_APLICACAO))
+        when(notificacoes.buscarVisivel(idNotificacao, ID_USUARIO, ID_APLICACAO, "DEV"))
                 .thenReturn(Optional.of(notificacao));
         when(disparos.findById(ID_DISPARO)).thenReturn(Optional.of(disparo));
         when(relogio.instant()).thenReturn(primeiraLeitura, segundaLeitura);
@@ -83,7 +109,7 @@ class ConsultaNotificacoesAppServiceTest {
     @Test
     void marcarLidaDeOutroUsuarioRetorna404() {
         UUID idNotificacao = UUID.fromString("44444444-4444-4444-8444-444444444444");
-        when(notificacoes.buscarVisivel(idNotificacao, ID_USUARIO, ID_APLICACAO)).thenReturn(Optional.empty());
+        when(notificacoes.buscarVisivel(idNotificacao, ID_USUARIO, ID_APLICACAO, "DEV")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.marcarLida(ID_USUARIO, ID_APLICACAO, idNotificacao))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

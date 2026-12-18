@@ -59,6 +59,12 @@ public final class ContratosMarketing {
 
         private UUID idDisparo;
 
+        private UUID idOportunidadeBanner;
+        private Instant visualizadaEm;
+
+        public UUID getIdOportunidadeBanner() { return idOportunidadeBanner; }
+        public Instant getVisualizadaEm() { return visualizadaEm; }
+
         private String titulo;
 
         private String conteudo;
@@ -127,6 +133,8 @@ public final class ContratosMarketing {
                 return false;
             }
             return Objects.equals(id, outro.id) && Objects.equals(idDisparo, outro.idDisparo)
+                    && Objects.equals(idOportunidadeBanner, outro.idOportunidadeBanner)
+                    && Objects.equals(visualizadaEm, outro.visualizadaEm)
                     && Objects.equals(titulo, outro.titulo) && Objects.equals(conteudo, outro.conteudo)
                     && Objects.equals(criadaEm, outro.criadaEm) && Objects.equals(lidaEm, outro.lidaEm);
         }
@@ -136,6 +144,8 @@ public final class ContratosMarketing {
             int resultado = 0;
             resultado = 31 * resultado + Objects.hashCode(id);
             resultado = 31 * resultado + Objects.hashCode(idDisparo);
+            resultado = 31 * resultado + Objects.hashCode(idOportunidadeBanner);
+            resultado = 31 * resultado + Objects.hashCode(visualizadaEm);
             resultado = 31 * resultado + Objects.hashCode(titulo);
             resultado = 31 * resultado + Objects.hashCode(conteudo);
             resultado = 31 * resultado + Objects.hashCode(criadaEm);
@@ -147,6 +157,18 @@ public final class ContratosMarketing {
         public String toString() {
             return "NotificacaoInfo[" + "id=" + id + ", idDisparo=" + idDisparo + ", titulo=" + titulo
                     + ", conteudo=" + conteudo + ", criadaEm=" + criadaEm + ", lidaEm=" + lidaEm + "]";
+        }
+
+        public static NotificacaoInfoBean deBanner(NotificacaoPushEntity notificacao) {
+            var aviso = new NotificacaoInfoBean();
+            aviso.id = notificacao.getId();
+            aviso.idOportunidadeBanner = notificacao.getIdOportunidadeBanner();
+            aviso.visualizadaEm = notificacao.getVisualizadaEm();
+            aviso.titulo = "Vagas em destaque";
+            aviso.conteudo = notificacao.getConteudoBanner();
+            aviso.criadaEm = notificacao.getCriadaEm();
+            aviso.lidaEm = notificacao.getLidaEm();
+            return aviso;
         }
 
         public static NotificacaoInfoBean de(NotificacaoPushEntity notificacao, DisparoPushEntity disparo) {

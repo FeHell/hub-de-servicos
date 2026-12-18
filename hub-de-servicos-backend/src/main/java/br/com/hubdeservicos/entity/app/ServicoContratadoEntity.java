@@ -61,6 +61,11 @@ public class ServicoContratadoEntity {
     @Column(name = "atualizado_em", nullable = false)
     private Instant atualizadoEm;
 
+    @Column(name = "motivo_execucao", length = 120, insertable = false, updatable = false)
+    private String motivoExecucao;
+
+    public String getMotivoExecucao() { return motivoExecucao; }
+
     protected ServicoContratadoEntity() {
     }
 

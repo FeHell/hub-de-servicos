@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261217-banner-oportunidade" author="hub">
+        <sql>
+            ALTER TABLE oportunidade_trabalho
+                ADD COLUMN banner_url varchar(200),
+                ADD COLUMN banner_solicitado_em timestamptz;
+            CREATE INDEX ix_banner_pago_vigencia ON servico_contratado (fim_em, inicio_em, id_oportunidade)
+                WHERE tipo_servico = 'BANNER' AND situacao_pagamento = 'PAGO' AND situacao_execucao = 'EXECUTADO';
+        </sql>
+        <rollback>
+            <sql>
+                DROP INDEX ix_banner_pago_vigencia;
+                ALTER TABLE oportunidade_trabalho DROP COLUMN banner_url, DROP COLUMN banner_solicitado_em;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

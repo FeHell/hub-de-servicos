@@ -25,6 +25,12 @@ As notificações enviadas pelo painel passam a ser persistidas no backend por u
 
 Nas telas autenticadas, o botão de sino no topo (ao lado da logo e do título **Conecta Cheff**) abre a caixa de entrada numa gaveta lateral direita, com transição suave e as cores do tema do app. Ao abrir, o app busca as notificações do usuário logado e marca como lidas as não lidas da primeira página (20 itens) — a lista é exibida após essas tentativas, com estados de carregamento, vazia e erro com “Tentar novamente”. Não há contador no sino, gesto de arrastar nem “carregar mais” nesta etapa; feche a gaveta pelo fundo, pelo X ou pelo botão voltar.
 
+### Banners e avisos na Home
+
+A Home do trabalhador consulta os anúncios ao entrar e na retomada da atividade. A troca de conta descarta os anúncios anteriores. A tela mantém as imagens vigentes da mesma conta durante a revalidação e usa a resposta do backend para remover itens indisponíveis. O relógio monotônico local aplica a expiração informada pelo servidor.
+
+A primeira exibição da imagem, inclusive na rotação, registra o aviso no sininho via `PUT /api/v1/app/home/banners/{id}/visualizacao`. A pré-carga de imagens não registra visualizações. A marca de leitura é independente. A consulta da Home continua sem polling. Consulte a [análise de atualização por eventos](../.agents/.specs/2026-12-18-vigencia-e-notificacoes-banner/alternativas.md).
+
 ## Build e testes
 
 ```sh

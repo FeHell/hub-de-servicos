@@ -203,8 +203,9 @@ async function salvar() {
   >
     <h3 :id="id(servico)">{{ titulo }}</h3>
     <p v-if="hcti" class="estado">
-      A consulta usa a permissão <code>usage:read</code> e não gera imagens. Informe a cota do plano
-      para estimar o saldo. Chaves da mesma organização compartilham os créditos.
+      A geração de banners requer <code>images:create</code>. A consulta de créditos usa
+      <code>usage:read</code> e não gera imagens. Informe a cota do plano para estimar o saldo.
+      Chaves da mesma organização compartilham os créditos.
     </p>
     <p v-if="carregando" role="status">Carregando configurações…</p>
     <p v-if="erroConsulta" class="erro" role="alert">{{ erroConsulta }}</p>

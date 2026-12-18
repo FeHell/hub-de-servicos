@@ -166,6 +166,7 @@ class MainActivity : Activity() {
         if (::gaveta.isInitialized) gaveta.dispensar()
         confirmacaoSaida?.dismiss()
         model.observar(null)
+        if (!isChangingConfigurations) model.bannersHome.suspender()
         ultimaTela = null
         conteudo.animate().cancel()
         super.onStop()
@@ -204,7 +205,7 @@ class MainActivity : Activity() {
                 val usuario = requireNotNull(estado.usuario)
                 conteudo.adicionar(marca(true))
                 conteudo.adicionar(HomeView(this, usuario, estado, model::abrirPerfil,
-                    situacaoLocalizacao, localizacao::atualizar, model::mudarTela), 22)
+                    situacaoLocalizacao, localizacao::atualizar, model::mudarTela, model.bannersHome, gaveta::estaAberta), 22)
                 if (mudouTela) conteudo.post {
                     val atual = estadoExibido
                     if (visivel && atual?.tela == Tela.HOME && atual.usuario?.id == usuario.id)

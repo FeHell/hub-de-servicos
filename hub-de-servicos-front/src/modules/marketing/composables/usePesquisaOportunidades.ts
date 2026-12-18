@@ -25,6 +25,9 @@ const tiposServico: TipoServicoContratado[] = ['PUSH', 'BANNER']
 const situacoesExecucao: SituacaoExecucaoServico[] = [
   'PENDENTE',
   'AGENDADO',
+  'PROCESSANDO',
+  'FALHA',
+  'EXPIRADO',
   'EXECUTADO',
   'CANCELADO',
 ]

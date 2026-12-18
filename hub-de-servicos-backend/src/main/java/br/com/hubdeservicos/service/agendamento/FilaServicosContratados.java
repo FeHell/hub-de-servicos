@@ -26,7 +26,7 @@ public class FilaServicosContratados {
     public record Reserva(UUID id, UUID chave, TipoServicoContratado tipo, UUID oportunidade,
             UUID empresa, Instant inicio, Ambiente ambiente, int tentativa) {}
 
-    private static final String PAGAMENTO = """
+    public static final String PAGAMENTO = """
             from servico_contratado s
             join oportunidade_trabalho o on o.id = s.id_oportunidade
             left join pagamento_anuncio c on c.id = s.id_pagamento_anuncio
@@ -43,7 +43,11 @@ public class FilaServicosContratados {
                 select s.id
             """ + PAGAMENTO + """
                 and s.tipo_servico in (:tipos)
-                and s.inicio_em <= :agora
+                and ((s.tipo_servico = 'PUSH' and s.inicio_em <= :agora)
+                  or (s.tipo_servico = 'BANNER' and o.banner_url is null
+                    and s.sequencia = (select min(b.sequencia) from servico_contratado b
+                        where b.id_oportunidade = s.id_oportunidade and b.tipo_servico = 'BANNER'
+                          and b.situacao_pagamento = 'PAGO' and b.situacao_execucao <> 'CANCELADO')))
                 and s.situacao_execucao in ('PENDENTE','AGENDADO','PROCESSANDO')
                 and (s.proxima_tentativa_em is null or s.proxima_tentativa_em <= :agora)
                 and (s.reserva_ate is null or s.reserva_ate <= :agora)

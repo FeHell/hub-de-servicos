@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261218-notificacao-banner" author="hub">
+        <sql>
+            ALTER TABLE notificacao_push
+                ALTER COLUMN id_disparo DROP NOT NULL,
+                ADD COLUMN id_oportunidade_banner uuid REFERENCES oportunidade_trabalho(id),
+                ADD COLUMN visualizada_em timestamptz,
+                ADD COLUMN conteudo_banner text,
+                ADD CONSTRAINT ck_notificacao_origem CHECK (
+                    (id_disparo IS NOT NULL AND id_oportunidade_banner IS NULL AND conteudo_banner IS NULL AND visualizada_em IS NULL)
+                    OR (id_disparo IS NULL AND id_oportunidade_banner IS NOT NULL AND conteudo_banner IS NOT NULL)
+                );
+            CREATE UNIQUE INDEX uq_notificacao_banner_usuario ON notificacao_push
+                (id_usuario, id_aplicacao, id_oportunidade_banner) WHERE id_oportunidade_banner IS NOT NULL;
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM notificacao_push WHERE id_oportunidade_banner IS NOT NULL;
+                ALTER TABLE notificacao_push DROP CONSTRAINT ck_notificacao_origem,
+                    DROP COLUMN id_oportunidade_banner, DROP COLUMN visualizada_em, DROP COLUMN conteudo_banner,
+                    ALTER COLUMN id_disparo SET NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

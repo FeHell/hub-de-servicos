@@ -151,6 +151,8 @@ data class PagamentoAnuncioResultado(
 }
 
 interface AnuncioApi {
+    fun consultarBanners(acesso: String): List<BannerHome> = emptyList()
+    fun registrarVisualizacaoBanner(acesso: String, id: String) {}
     fun consultarConfiguracaoAnuncio(acesso: String): ConfiguracaoAnuncio
     fun pagarAnuncio(acesso: String, pedido: PedidoPagamentoAnuncio): PagamentoAnuncioResultado
     fun consultarPagamentoAnuncio(acesso: String, id: String): PagamentoAnuncioResultado
@@ -207,6 +209,17 @@ class ApiAutenticacao(origem: String) : AutenticacaoApi, PerfilApi, Credenciamen
         val resposta = requisicao("PUT", "/notificacoes/$idNotificacao/leitura", null, acesso, perfil = true)
         val resultado = NotificacaoPush.de(resposta)
         return resultado
+    }
+
+    override fun consultarBanners(acesso: String): List<BannerHome> {
+        val inicio = android.os.SystemClock.elapsedRealtime()
+        val resposta = requisicao("GET", "/home/banners", acesso = acesso, perfil = true)
+        return BannerHome.ler(resposta, inicio)
+    }
+
+    override fun registrarVisualizacaoBanner(acesso: String, id: String) {
+        val oportunidade = java.util.UUID.fromString(id)
+        requisicao("PUT", "/home/banners/$oportunidade/visualizacao", acesso = acesso, perfil = true)
     }
 
     override fun consultarConfiguracaoAnuncio(acesso: String): ConfiguracaoAnuncio {

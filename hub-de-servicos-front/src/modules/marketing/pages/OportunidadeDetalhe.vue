@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina.vue'
@@ -8,6 +8,7 @@ import { ErroApi } from '@/services/clienteHttp'
 import { traduzirEnum } from '@/shared/traducoes/enums'
 import type { OportunidadeDetalhe } from '../contratosOportunidades'
 import {
+  duracaoBanner,
   formatarCoordenada,
   formatarDataHora,
   formatarDataIso,
@@ -26,6 +27,38 @@ const erro = ref('')
 const dialogoEstornoAberto = ref(false)
 const estornando = ref(false)
 const erroEstorno = ref('')
+const falhaBanner = computed(() =>
+  oportunidade.value?.servicos.find(
+    (s) =>
+      s.tipoServico === 'BANNER' &&
+      s.situacaoExecucao === 'FALHA' &&
+      s.situacaoPagamento === 'PAGO',
+  ),
+)
+const confirmarBanner = ref(false)
+const reprocessando = ref(false)
+const erroBanner = ref('')
+const avisoBanner = ref('')
+
+async function reprocessarBanner() {
+  if (!falhaBanner.value || reprocessando.value || estornando.value) return
+  const id = idDaRota()
+  reprocessando.value = true
+  erroBanner.value = ''
+  try {
+    await api.reprocessarBanner(id)
+    if (id !== idDaRota()) return
+    await carregar()
+    if (id === idDaRota())
+      avisoBanner.value = 'Banner reenviado à fila de geração. O pagamento foi mantido.'
+  } catch (falha) {
+    if (id === idDaRota())
+      erroBanner.value =
+        falha instanceof ErroApi ? falha.message : 'Não foi possível reagendar o banner.'
+  } finally {
+    reprocessando.value = false
+  }
+}
 
 function idDaRota() {
   return typeof rota.params.id === 'string' ? rota.params.id : ''
@@ -39,6 +72,9 @@ async function carregar() {
     return
   }
   carregando.value = true
+  confirmarBanner.value = false
+  erroBanner.value = ''
+  avisoBanner.value = ''
   erro.value = ''
   dialogoEstornoAberto.value = false
   erroEstorno.value = ''
@@ -231,6 +267,19 @@ async function confirmarEstorno() {
 
     <section class="bloco" aria-labelledby="titulo-servicos">
       <h2 id="titulo-servicos">Serviços contratados</h2>
+      <p>
+        Agendamentos no horário de Brasília. Cada linha de banner corresponde a um período
+        contratado.
+      </p>
+      <p v-if="avisoBanner" role="status">{{ avisoBanner }}</p>
+      <div v-if="falhaBanner && oportunidade.pagamento.status === 'PAGO'">
+        <p>
+          Falha ao gerar o banner <code>{{ falhaBanner.motivoExecucao }}</code>
+        </p>
+        <BotaoBase variante="discreto" :desabilitado="estornando" @click="confirmarBanner = true">
+          Reprocessar banner
+        </BotaoBase>
+      </div>
       <div class="tabela-rolavel">
         <table>
           <caption class="somente-leitor">
@@ -266,6 +315,9 @@ async function confirmarEstorno() {
                   formatarDataHora(servico.fimEm)
                 }}</time>
                 <span v-else>—</span>
+                <div v-if="servico.tipoServico === 'BANNER' && servico.inicioEm && servico.fimEm">
+                  <strong>{{ duracaoBanner(servico.inicioEm, servico.fimEm) }}</strong>
+                </div>
               </td>
               <td data-rotulo="Valor">{{ formatarMoeda(servico.valorCentavos) }}</td>
               <td data-rotulo="Situação do pagamento">
@@ -446,6 +498,30 @@ async function confirmarEstorno() {
       </template>
     </section>
 
+    <DialogoBase
+      v-if="confirmarBanner"
+      titulo="Reprocessar banner"
+      :ocupado="reprocessando"
+      @fechar="confirmarBanner = false"
+    >
+      <p>
+        Confira o histórico do HTML/CSS to Image antes de prosseguir. A nova tentativa pode consumir
+        um crédito. O anunciante não será cobrado novamente.
+      </p>
+      <p v-if="erroBanner" role="alert" class="estorno__erro">{{ erroBanner }}</p>
+      <div class="estorno__acoes">
+        <BotaoBase
+          variante="discreto"
+          autofocus
+          :desabilitado="reprocessando"
+          @click="confirmarBanner = false"
+          >Cancelar</BotaoBase
+        >
+        <BotaoBase :carregando="reprocessando" @click="reprocessarBanner"
+          >Confirmar geração</BotaoBase
+        >
+      </div>
+    </DialogoBase>
     <DialogoBase
       v-if="dialogoEstornoAberto"
       titulo="Estornar pagamento"

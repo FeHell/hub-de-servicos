@@ -7,6 +7,7 @@ import br.com.hubdeservicos.entity.app.ModalidadeJornada;
 import br.com.hubdeservicos.entity.app.SituacaoExecucaoServico;
 import br.com.hubdeservicos.entity.app.TipoServicoContratado;
 import br.com.hubdeservicos.service.marketing.AdministracaoOportunidadeService;
+import br.com.hubdeservicos.service.agendamento.ExecucaoBanner;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Size;
@@ -32,9 +33,17 @@ public class AdministracaoOportunidadeController {
     public static final String ROTA = "/api/v1/admin/marketing/oportunidades";
 
     private final AdministracaoOportunidadeService oportunidades;
+    private final ExecucaoBanner banners;
 
-    public AdministracaoOportunidadeController(AdministracaoOportunidadeService oportunidades) {
+    public AdministracaoOportunidadeController(AdministracaoOportunidadeService oportunidades, ExecucaoBanner banners) {
         this.oportunidades = oportunidades;
+        this.banners = banners;
+    }
+
+    @PostMapping("/{id}/banner/reprocessar")
+    public ResponseEntity<Void> reprocessarBanner(@PathVariable UUID id) {
+        banners.reprocessar(id);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @GetMapping

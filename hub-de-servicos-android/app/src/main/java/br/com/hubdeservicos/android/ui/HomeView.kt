@@ -13,7 +13,8 @@ import br.com.hubdeservicos.android.auth.Usuario
 
 internal class HomeView(
     context: Context, usuario: Usuario, estado: Estado, abrirPerfil: () -> Unit,
-    localizacao: LocalizacaoUi, atualizarLocalizacao: () -> Unit, abrirTela: (Tela) -> Unit
+    localizacao: LocalizacaoUi, atualizarLocalizacao: () -> Unit, abrirTela: (Tela) -> Unit,
+    banners: BannersHome? = null, gavetaAberta: () -> Boolean = { false }
 ) :
     LinearLayout(context) {
 
@@ -55,7 +56,9 @@ internal class HomeView(
             }
             addView(textos)
         }
-        adicionar(apresentacao, 20)
+        if (banners != null && (modo == ModoHome.TRABALHADOR || modo == ModoHome.AMBOS)) {
+            adicionar(BannerHomeView(context, apresentacao, banners, gavetaAberta), 20)
+        } else adicionar(apresentacao, 20)
         // Acesso a "Conta que vou receber" temporariamente oculto: o botão não é exibido a princípio.
         // if (estado.podeAcessar(Tela.CREDENCIAMENTO)) {
         //     adicionar(context.botaoCadastro(R.string.credenciamento_titulo, !estado.carregando, false) {

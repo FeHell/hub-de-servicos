@@ -66,12 +66,18 @@ export const rotulosEnum = {
     BANNER: 'Banner',
   },
   situacaoExecucaoServico: {
+    PROCESSANDO: 'Processando',
+    FALHA: 'Falha',
+    EXPIRADO: 'Expirado',
     PENDENTE: 'Pendente',
     AGENDADO: 'Agendado',
     EXECUTADO: 'Executado',
     CANCELADO: 'Cancelado',
   },
   situacaoExecucaoAgregada: {
+    PROCESSANDO: 'Processando',
+    FALHA: 'Falha',
+    EXPIRADO: 'Expirado',
     PENDENTE: 'Pendente',
     AGENDADO: 'Agendado',
     EXECUTADO: 'Executado',

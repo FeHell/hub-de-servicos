@@ -212,7 +212,8 @@ public class AdministracaoOportunidadeService {
                 .map(servico -> new ServicoBean(servico.getId(), servico.getTipoServico(),
                         servico.getSequencia(), servico.getInicioEm(), servico.getFimEm(),
                         servico.getValorCentavos(), servico.getSituacaoPagamento(),
-                        servico.getSituacaoExecucao(), servico.getCriadoEm(), servico.getAtualizadoEm()))
+                        servico.getSituacaoExecucao(), servico.getMotivoExecucao(),
+                        servico.getCriadoEm(), servico.getAtualizadoEm()))
                 .toList();
         PagamentoBean pagamento = pagamento(servicosEntidades);
         LocalizacaoBean localizacao = oportunidade.getLocalizacaoLatitude() == null
