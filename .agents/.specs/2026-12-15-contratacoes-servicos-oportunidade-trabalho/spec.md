@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Centralizar a oportunidade de trabalho da empresa empregadora e registrar individualmente cada serviço contratado (cada envio de push pago e cada período de banner pago), vinculando-os ao pagamento que os confirmou. O Android passa a coletar a jornada de trabalho no formulário de anúncio, separada dos horários de disparo de push, e o botão "Continuar para o pagamento" passa a exibir "Concluir". Nenhuma contratação é considerada confirmada enquanto o backend não reconhecer o pagamento como `PAGO`. O front administrativo (`hub-de-servicos-front`) ganha, no menu Marketing, uma pesquisa paginada de oportunidades e uma tela de detalhe com todas as informações persistidas do fluxo.
+Centralizar a oportunidade de trabalho da empresa empregadora e registrar individualmente cada serviço contratado (cada envio de push pago e cada período de banner pago), vinculando-os ao pagamento que os confirmou. O Android passa a coletar a jornada de trabalho no formulário de anúncio, separada dos horários de disparo de push, e o botão "Continuar para o pagamento" passa a exibir "Concluir". No cartão, a contratação persiste quando o backend reconhece o pagamento como `PAGO`. No PIX, a oportunidade é criada já na geração do QR Code, com os serviços `PENDENTE`, e a confirmação posterior (consulta ou webhook da Pagar.me) os promove para `PAGO`. O front administrativo (`hub-de-servicos-front`) ganha, no menu Marketing, uma pesquisa paginada de oportunidades e uma tela de detalhe com todas as informações persistidas do fluxo, incluindo o estorno administrativo de pagamentos `PAGO`.
 
 ## Regras de negócio
 
@@ -43,14 +43,14 @@ Centralizar a oportunidade de trabalho da empresa empregadora e registrar indivi
 12. Cada registro de serviço contém: empresa (`id_usuario`), oportunidade, tipo (`PUSH`/`BANNER`), sequência determinística, agendamento (`inicio_em`/`fim_em`), valor individual em centavos, referência ao pagamento e situação do pagamento, situação de execução, data de criação e atualização.
 13. O valor individual é copiado do snapshot do pagamento (`precoPushPorDataCentavos` ou `precoBannerPorPeriodoCentavos`). A soma dos serviços deve corresponder ao total pago. O backend recalcula e valida o total, como já faz hoje.
 14. Sequência: pushes ordenados por data/hora (1..N) e períodos de banner numerados de 1 a N.
-15. Situação do pagamento no registro: `PAGO` na criação. Este atividade não implementa estorno, cancelamento ou alteração posterior; o domínio admite `ESTORNADO` para evolução futura, mas não o grava.
+15. Situação do pagamento no registro: `PAGO` na criação por cartão; `PENDENTE` na criação antecipada do PIX (geração do QR Code), promovida para `PAGO` quando o backend reconhece o pagamento. O estorno administrativo grava `ESTORNADO` no pagamento e nos serviços. O domínio e a constraint do banco admitem `PENDENTE`, `PAGO` e `ESTORNADO` (migration `servico-contratado-pagamento-pendente.xml`).
 16. Situação de execução inicial: `PENDENTE` em todos os serviços. `AGENDADO`, `EXECUTADO` e `CANCELADO` ficam modelados para atividades futuras.
 17. Os dados de vagas e localização são copiados no momento da contratação e não mudam se o perfil da empresa for alterado depois.
 
 ### Pagamento e persistência
 
-18. A contratação é persistida somente quando o backend reconhece o pagamento como `PAGO` (cartão ou PIX). Status `PROCESSANDO`, `PENDENTE`, `RECUSADO`, `EXPIRADO`, `ESTORNADO`, `ERRO` e `INDETERMINADO` não criam oportunidade nem serviços.
-19. A atualização do pagamento para `PAGO` e a gravação de oportunidade, vagas, jornadas e serviços ocorrem na mesma transação. Se a gravação falhar, a transação é desfeita e o pagamento não é dado como concluído localmente; consulta posterior ou reenvio de webhook repete a confirmação e a gravação. Um pagamento confirmado pelo provedor não é perdido por falha local.
+18. No cartão, a contratação é persistida somente quando o backend reconhece o pagamento como `PAGO`. No PIX, a oportunidade (vagas, jornadas, localização e serviços) é persistida já na geração do QR Code, na mesma transação do registro do pagamento, com os serviços `PENDENTE` — o PIX pode ser salvo e a tela fechada, e a notificação posterior do provedor apenas atualiza a situação. Cada nova geração de PIX cria a sua oportunidade; um pagamento PIX que não é confirmado (`EXPIRADO`, `CANCELADO`, `RECUSADO`, `ERRO`) mantém os serviços `PENDENTE`, visíveis no histórico administrativo, e nunca os promove a `PAGO`.
+19. A atualização do pagamento para `PAGO` e a confirmação dos serviços ocorrem na mesma transação: se a oportunidade já existe (PIX antecipado), os serviços `PENDENTE` são promovidos a `PAGO`; se ainda não existe (cartão, ou PIX anterior a esta regra confirmado depois), oportunidade, vagas, jornadas e serviços são gravados já como `PAGO`. Se a gravação falhar, a transação é desfeita e o pagamento não é dado como concluído localmente; consulta posterior ou reenvio de webhook repete a confirmação e a gravação. Um pagamento confirmado pelo provedor não é perdido por falha local. Snapshot legado sem jornadas continua sem materializar oportunidade.
 20. A operação é idempotente: repetição da consulta ou do webhook depois de persistida não cria nova oportunidade nem novos serviços. A proteção usa bloqueio por usuário, verificação de serviços já existentes pelo pagamento e índices únicos no banco.
 21. O conteúdo do pedido (incluindo jornadas) continua sendo validado no app e no backend e participa do hash canônico de idempotência e do snapshot `dados_anuncio` de `pagamento_anuncio` e `pagamento_anuncio_pix`. Reuso da chave de idempotência com jornadas diferentes é rejeitado como hoje.
 22. Pagamentos `PAGO` anteriores a esta atividade não possuem jornadas no snapshot e não são migrados nem geram contratação retroativa.
@@ -80,7 +80,8 @@ Centralizar a oportunidade de trabalho da empresa empregadora e registrar indivi
 - A navegação entre etapas segue acessível por TalkBack, com foco e rótulos compreensíveis; mudanças de etapa anunciam título/progresso e não dependem apenas de cor.
 - O modal de adicionar jornada usa título centralizado em negrito, espaçamento interno confortável, cartões de seleção para modalidade (sem radio button) e um switch para o horário final opcional.
 - A mudança de etapa desliza a concluída para a esquerda e a próxima entra pela direita; ao voltar, a direção se inverte. Se animações estiverem desativadas no Android, a troca ocorre sem animação.
-- Ao selecionar cartão com PIX aberto, a forma muda imediatamente. Ao enviar a cobrança com cartão, o backend tenta cancelar qualquer PIX aberto do mesmo usuário/aplicação em segundo plano; a tentativa não bloqueia a cobrança com cartão. Se o cancelamento falhar ou ficar inconclusivo, o PIX continua registrado como pendente para a Pagar.me expirar automaticamente; o cartão usa uma nova chave de idempotência. Se o provedor confirmar que o PIX foi pago antes de outro pagamento substituir seu estado visível, a tela de sucesso é exibida.
+- Antes de concluir, permitir alternar entre PIX e cartão quantas vezes for necessário. Cada toque explícito em PIX com os dados válidos gera uma nova chave e uma nova cobrança, mesmo quando já há um QR exibido. Ao sair da tentativa, remover o QR, o código e a referência anteriores da tela. Consultar pagamento e repetir o transporte da mesma requisição preservam a tentativa original.
+- Ao criar outro PIX ou enviar uma cobrança no cartão, tentar cancelar em segundo plano o PIX anterior do mesmo usuário, aplicação e ambiente. Se a tentativa falhar ou ficar inconclusiva, deixar a Pagar.me expirá-lo. Preservar a confirmação de pagamentos, inclusive por webhook, e a proteção contra cobranças duplicadas de cartão já submetidas.
 - Ao selecionar PIX na etapa Pagamento, criar a cobrança automaticamente se os dados obrigatórios estiverem válidos e exibir o QR assim que o backend retornar a cobrança. O app carrega a imagem por endpoint autenticado do backend, que consulta a Pagar.me com a credencial do ambiente global ativo; o app não baixa a imagem diretamente do provedor. O endpoint verifica o dono/aplicação da cobrança, retorna a imagem sem cache e nunca expõe a chave secreta. Se a imagem falhar, manter o código copia e cola e informar a falha. Se nenhum dado de QR estiver disponível ainda, mostrar estado explícito de processamento. Se faltarem dados, manter PIX selecionado e indicar as pendências sem chamar o backend; ao tocar novamente em PIX depois de corrigir os dados, tentar gerar a cobrança.
 
 ### Interface administrativa (`hub-de-servicos-front`)
@@ -107,10 +108,12 @@ Centralizar a oportunidade de trabalho da empresa empregadora e registrar indivi
 34. Apenas usuários com a permissão `PLATAFORMA_ADMINISTRAR` (mesma do menu Marketing) acessam a pesquisa e o detalhe. Acesso negado redireciona/mostra erro como nas demais telas administrativas.
 35. O front consome endpoints administrativos dedicados, paginados e sem cache; não reutiliza os endpoints autenticados do app Android. Datas/horas são exibidas em `America/Sao_Paulo` e valores em reais no padrão brasileiro, sem novas dependências no front.
 36. Testes unitários do front (Vitest) cobrem filtros/URL/paginação, estados da pesquisa e renderização do detalhe; o backend cobre paginação, filtros, ordenação, isolamento de permissão e contrato do detalhe.
+37. O detalhe administrativo oferece **Estornar pagamento** somente quando o pagamento está `PAGO`. A ação pede confirmação em diálogo acessível, chama o backend e só reflete o sucesso após a resposta; falha do provedor mantém o pagamento `PAGO` e exibe erro recuperável no diálogo.
+38. O estorno administrativo executa `DELETE /charges/{id}` da Pagar.me Core v5 (o estorno é o cancelamento de uma cobrança paga; sem `amount`, vale o total). Para o PIX usa a cobrança persistida (consultando o pedido se necessário); para o cartão, consulta o pedido para obter a cobrança. Só é considerado concluído quando o provedor retorna a cobrança cancelada/transação `refunded` ou `pending_refund`. Em seguida, pagamento e serviços são marcados `ESTORNADO` localmente. O ambiente é sempre o global `DEV_MODE`: se o ambiente do pagamento divergir do global ou da conta ativa, o estorno é recusado (409) sem chamar o provedor e sem trocar o modo global.
 
 ## Modelo de dados
 
-Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, incluída no `db.changelog-master.xml` após a migration PIX. Todas as tabelas em `hub_de_servicos/public`.
+Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, incluída no `db.changelog-master.xml` após a migration PIX. Todas as tabelas em `hub_de_servicos/public`. A migration `anuncio/servico-contratado-pagamento-pendente.xml`, incluída em seguida no changelog master, amplia a constraint `ck_servico_contratado_situacao_pagamento` para aceitar `PENDENTE` além de `PAGO` e `ESTORNADO`.
 
 ### `oportunidade_trabalho`
 
@@ -172,7 +175,7 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 | `id_pagamento_anuncio` | UUID | NULL, FK `pagamento_anuncio(id)` |
 | `id_pagamento_anuncio_pix` | UUID | NULL, FK `pagamento_anuncio_pix(id)` |
 | `valor_centavos` | BIGINT | NOT NULL, `> 0` |
-| `situacao_pagamento` | VARCHAR(24) | NOT NULL, `PAGO` (domínio admite `ESTORNADO`) |
+| `situacao_pagamento` | VARCHAR(24) | NOT NULL; `PENDENTE` (PIX na geração do QR Code), `PAGO` ou `ESTORNADO` |
 | `situacao_execucao` | VARCHAR(20) | NOT NULL, `PENDENTE`/`AGENDADO`/`EXECUTADO`/`CANCELADO` |
 | `inicio_em` | TIMESTAMPTZ | NOT NULL (push ou início do período do banner) |
 | `fim_em` | TIMESTAMPTZ | NULL para `PUSH`; NOT NULL e maior que `inicio_em` para `BANNER` |
@@ -242,6 +245,7 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
   - `jornadas` (`id`, `modalidade`, `dataInicio`, `dataFim`, `horaInicio`, `horaFim`, `criadoEm`);
   - `servicos` (`id`, `tipoServico`, `sequencia`, `inicioEm`, `fimEm`, `valorCentavos`, `situacaoPagamento`, `situacaoExecucao`, `criadoEm`, `atualizadoEm`);
   - `pagamento`: `forma`, `id`, `ambiente`, `status`, `valorCentavos`, `precoPushCentavos`, `precoBannerCentavos`, `idRecebedorPlataforma`, `mensagem`, `criadoEm`, `atualizadoEm`, `cartao` (dados persistidos do cartão e pedido) ou `pix` (dados persistidos do PIX, QR Code, URL e último evento).
+- `POST /api/v1/admin/marketing/oportunidades/{id}/estorno`: restrito a `PLATAFORMA_ADMINISTRAR`, com `Cache-Control: no-store`. Estorna o pagamento vinculado quando ele está `PAGO` (409 nos demais casos, inclusive divergência do ambiente global `DEV_MODE`; 502 se o provedor não confirmar) e retorna o detalhe atualizado, com pagamento e serviços `ESTORNADO`. Inexistente retorna 404.
 
 ## Critérios de aceite
 
@@ -251,7 +255,9 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 - Formulário modal exibe somente os campos da modalidade escolhida, com término opcional apenas na data específica e lista de até 31 jornadas.
 - Rascunho, payload de cartão e payload PIX incluem jornadas; hash e snapshot incluem jornadas de forma canônica.
 - Pagamento `PAGO` por cartão e por PIX persiste uma oportunidade, suas vagas, jornadas e um serviço por push pago e por período de banner pago, com valores e agendamentos corretos.
-- Pagamento não aprovado não cria registros; falha de gravação desfaz a confirmação local; repetição não duplica.
+- A geração do QR Code PIX já persiste a oportunidade com os serviços `PENDENTE`; a confirmação posterior os promove a `PAGO` sem duplicar registros, inclusive na repetição do webhook.
+- Pagamento não aprovado não cria registros (no cartão); falha de gravação desfaz a confirmação local; repetição não duplica.
+- Estorno administrativo só é oferecido/executado para pagamento `PAGO`, confirma o estorno no provedor e marca pagamento e serviços como `ESTORNADO`; divergência de ambiente global recusa sem chamar o provedor.
 - Oportunidade lida por lista e detalhe respeita usuário, aplicação e papel `EMPRESA`.
 - Endpoints administrativos paginam, filtram, ordenam e detalham as oportunidades persistidas, restritos a `PLATAFORMA_ADMINISTRAR`, sem cache e sem misturar com os endpoints do app.
 - No front, "Marketing" exibe o submenu "Oportunidades de trabalho"; a pesquisa aplica os filtros na URL, pagina no modelo de `Usuários`, mostra as colunas acordadas e abre o detalhe com todas as seções persistidas, preservando filtros ao voltar.
@@ -264,7 +270,8 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 - Datas/horários no passado bloqueados no app e no backend.
 - Fuso fixo `America/Sao_Paulo`.
 - Término menor que o início termina no dia seguinte; horários iguais rejeitados.
-- Persistência na confirmação do pagamento, na mesma transação.
+- Persistência na confirmação do pagamento, na mesma transação. No PIX, a oportunidade é criada já na geração do QR Code com serviços `PENDENTE`, promovidos na confirmação pelo webhook/consulta.
+- Estorno administrativo de pagamento `PAGO` no detalhe da oportunidade, com confirmação no provedor Pagar.me e espelho local `ESTORNADO`, sempre no ambiente global `DEV_MODE`.
 - Um registro de serviço por período de banner e por data de push.
 - Uma oportunidade nova por contratação.
 - Várias jornadas por oportunidade, até 31; duplicata exata rejeitada; ao menos uma obrigatória.
@@ -284,7 +291,7 @@ Nova migration Liquibase `anuncio/oportunidade-servicos-contratados.xml`, inclu�
 
 - Disparo efetivo de push, agendador/scheduler, publicação de banner e qualquer execução dos serviços.
 - Menu lateral do app Android e qualquer tela Android de leitura das oportunidades.
-- Edição, exclusão ou cancelamento de oportunidades/serviços na tela administrativa (somente pesquisa e detalhe).
-- Novos canais, novos serviços, estorno/cancelamento administrativo, alteração de preços ou novas regras de monetização.
+- Edição, exclusão ou cancelamento de oportunidades/serviços na tela administrativa (somente pesquisa, detalhe e o estorno de pagamento da regra 37).
+- Novos canais, novos serviços, alteração de preços ou novas regras de monetização.
 - Backfill de pagamentos antigos sem jornadas.
 - Notificação, e-mail ou comprovante de contratação.

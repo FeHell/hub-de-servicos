@@ -15,6 +15,11 @@ public interface ServicoContratadoRepository extends JpaRepository<ServicoContra
 
     boolean existsByIdPagamentoAnuncioPix(UUID idPagamentoAnuncioPix);
 
+    List<ServicoContratadoEntity> findByIdPagamentoAnuncioOrderByTipoServicoAscSequenciaAsc(UUID idPagamentoAnuncio);
+
+    List<ServicoContratadoEntity> findByIdPagamentoAnuncioPixOrderByTipoServicoAscSequenciaAsc(
+            UUID idPagamentoAnuncioPix);
+
     List<ServicoContratadoEntity> findByIdOportunidadeOrderByTipoServicoAscSequenciaAsc(UUID idOportunidade);
 
     @Query("""

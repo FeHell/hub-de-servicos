@@ -26,5 +26,10 @@ export function useOportunidadesApi() {
     consultar(id: string) {
       return requisitar<OportunidadeDetalhe>(`${base}/${encodeURIComponent(id)}`)
     },
+    estornar(id: string) {
+      return requisitar<OportunidadeDetalhe>(`${base}/${encodeURIComponent(id)}/estorno`, {
+        metodo: 'POST',
+      })
+    },
   }
 }

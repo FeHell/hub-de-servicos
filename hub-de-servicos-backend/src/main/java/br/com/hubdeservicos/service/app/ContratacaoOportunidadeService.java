@@ -5,6 +5,7 @@ import br.com.hubdeservicos.entity.app.OportunidadeJornadaEntity;
 import br.com.hubdeservicos.entity.app.OportunidadeTrabalhoEntity;
 import br.com.hubdeservicos.entity.app.OportunidadeVagaEntity;
 import br.com.hubdeservicos.entity.app.ServicoContratadoEntity;
+import br.com.hubdeservicos.entity.app.SituacaoPagamentoServico;
 import br.com.hubdeservicos.entity.app.TipoServicoContratado;
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioEntity;
 import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
@@ -55,18 +56,74 @@ public class ContratacaoOportunidadeService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void confirmarCartao(PagamentoAnuncioEntity pagamento, Instant agora) {
+        if (jaContratado(pagamento.getId(), false)) {
+            atualizarSituacaoServicos(pagamento.getId(), false, SituacaoPagamentoServico.PAGO, agora);
+            return;
+        }
         contratar(pagamento.getId(), false, pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
-                pagamento.getValorCentavos(), pagamento.getDadosAnuncio(), agora);
+                pagamento.getValorCentavos(), pagamento.getDadosAnuncio(), SituacaoPagamentoServico.PAGO, agora);
+    }
+
+    /**
+     * Materializa a oportunidade já na geração do QR Code PIX, com os serviços
+     * ainda {@code PENDENTE}. A confirmação posterior do pagamento apenas
+     * promove esses serviços para {@code PAGO} (webhook/consulta no provedor).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void registrarPix(PagamentoAnuncioPixEntity pagamento, Instant agora) {
+        contratar(pagamento.getId(), true, pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
+                pagamento.getValorCentavos(), pagamento.getDadosAnuncio(), SituacaoPagamentoServico.PENDENTE, agora);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void confirmarPix(PagamentoAnuncioPixEntity pagamento, Instant agora) {
+        if (jaContratado(pagamento.getId(), true)) {
+            atualizarSituacaoServicos(pagamento.getId(), true, SituacaoPagamentoServico.PAGO, agora);
+            return;
+        }
         contratar(pagamento.getId(), true, pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
-                pagamento.getValorCentavos(), pagamento.getDadosAnuncio(), agora);
+                pagamento.getValorCentavos(), pagamento.getDadosAnuncio(), SituacaoPagamentoServico.PAGO, agora);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void estornarCartao(PagamentoAnuncioEntity pagamento, Instant agora) {
+        if (!jaContratado(pagamento.getId(), false)) {
+            LOG.warn("Estorno de cartão sem serviços contratados localizáveis. pagamento={}", pagamento.getId());
+            return;
+        }
+        atualizarSituacaoServicos(pagamento.getId(), false, SituacaoPagamentoServico.ESTORNADO, agora);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void estornarPix(PagamentoAnuncioPixEntity pagamento, Instant agora) {
+        if (!jaContratado(pagamento.getId(), true)) {
+            LOG.warn("Estorno PIX sem serviços contratados localizáveis. pagamento={} pix=true", pagamento.getId());
+            return;
+        }
+        atualizarSituacaoServicos(pagamento.getId(), true, SituacaoPagamentoServico.ESTORNADO, agora);
+    }
+
+    private void atualizarSituacaoServicos(UUID idPagamento, boolean pix,
+            SituacaoPagamentoServico novaSituacao, Instant agora) {
+        List<ServicoContratadoEntity> contratados = pix
+                ? servicos.findByIdPagamentoAnuncioPixOrderByTipoServicoAscSequenciaAsc(idPagamento)
+                : servicos.findByIdPagamentoAnuncioOrderByTipoServicoAscSequenciaAsc(idPagamento);
+        boolean mudou = false;
+        for (ServicoContratadoEntity servico : contratados) {
+            if (servico.getSituacaoPagamento() != novaSituacao) {
+                servico.atualizarSituacaoPagamento(novaSituacao, agora);
+                mudou = true;
+            }
+        }
+        if (mudou) {
+            servicos.saveAllAndFlush(contratados);
+            LOG.info("Situação dos serviços contratados atualizada. pagamento={} pix={} situacao={} quantidade={}",
+                    idPagamento, pix, novaSituacao, contratados.size());
+        }
     }
 
     private void contratar(UUID idPagamento, boolean pix, UUID idUsuario, UUID idAplicacao,
-            long valorPagoCentavos, JsonNode snapshot, Instant agora) {
+            long valorPagoCentavos, JsonNode snapshot, SituacaoPagamentoServico situacaoInicial, Instant agora) {
         if (jaContratado(idPagamento, pix)) {
             LOG.info("Confirmação de pagamento repetida ignorada na contratação. pagamento={} pix={}",
                     idPagamento, pix);
@@ -124,7 +181,7 @@ public class ContratacaoOportunidadeService {
         jornadas.saveAllAndFlush(jornadasEntidades);
 
         List<ServicoContratadoEntity> servicosEntidades = montarServicos(idOportunidade, idUsuario,
-                idPagamento, pix, snapshot, agora);
+                idPagamento, pix, snapshot, situacaoInicial, agora);
         long totalServicos = 0;
         for (ServicoContratadoEntity servico : servicosEntidades) {
             totalServicos = Math.addExact(totalServicos, servico.getValorCentavos());
@@ -134,9 +191,9 @@ public class ContratacaoOportunidadeService {
         }
         servicos.saveAllAndFlush(servicosEntidades);
 
-        LOG.info("Contratação materializada. oportunidade={} pagamento={} pix={} usuario={} aplicacao={} vagas={} jornadas={} servicos={}",
+        LOG.info("Contratação materializada. oportunidade={} pagamento={} pix={} usuario={} aplicacao={} vagas={} jornadas={} servicos={} situacaoPagamento={}",
                 idOportunidade, idPagamento, pix, idUsuario, idAplicacao, vagasEntidades.size(),
-                jornadasEntidades.size(), servicosEntidades.size());
+                jornadasEntidades.size(), servicosEntidades.size(), situacaoInicial);
     }
 
     private boolean jaContratado(UUID idPagamento, boolean pix) {
@@ -185,7 +242,8 @@ public class ContratacaoOportunidadeService {
     }
 
     private static List<ServicoContratadoEntity> montarServicos(UUID idOportunidade, UUID idUsuario,
-            UUID idPagamento, boolean pix, JsonNode snapshot, Instant agora) {
+            UUID idPagamento, boolean pix, JsonNode snapshot, SituacaoPagamentoServico situacaoInicial,
+            Instant agora) {
         List<ServicoContratadoEntity> entidades = new ArrayList<>();
         if (snapshot.path("push").asBoolean(false)) {
             long valorPush = obrigatorioLong(snapshot, "precoPushPorDataCentavos");
@@ -197,7 +255,7 @@ public class ContratacaoOportunidadeService {
                 Instant inicio = datas.get(indice).atZone(JornadaTrabalhoValidador.ZONA_PLATAFORMA).toInstant();
                 entidades.add(new ServicoContratadoEntity(UUID.randomUUID(), idOportunidade, idUsuario,
                         TipoServicoContratado.PUSH, (short) (indice + 1),
-                        pix ? null : idPagamento, pix ? idPagamento : null, valorPush,
+                        pix ? null : idPagamento, pix ? idPagamento : null, valorPush, situacaoInicial,
                         inicio, null, agora));
             }
         }
@@ -217,7 +275,7 @@ public class ContratacaoOportunidadeService {
                 Instant fim = fimLocal.atZone(JornadaTrabalhoValidador.ZONA_PLATAFORMA).toInstant();
                 entidades.add(new ServicoContratadoEntity(UUID.randomUUID(), idOportunidade, idUsuario,
                         TipoServicoContratado.BANNER, (short) periodo,
-                        pix ? null : idPagamento, pix ? idPagamento : null, valorBanner,
+                        pix ? null : idPagamento, pix ? idPagamento : null, valorBanner, situacaoInicial,
                         inicio, fim, agora));
             }
         }

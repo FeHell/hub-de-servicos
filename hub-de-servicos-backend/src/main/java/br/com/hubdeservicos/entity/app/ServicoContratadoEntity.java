@@ -65,6 +65,14 @@ public class ServicoContratadoEntity {
     public ServicoContratadoEntity(UUID id, UUID idOportunidade, UUID idUsuario,
             TipoServicoContratado tipoServico, short sequencia, UUID idPagamentoAnuncio,
             UUID idPagamentoAnuncioPix, long valorCentavos, Instant inicioEm, Instant fimEm, Instant agora) {
+        this(id, idOportunidade, idUsuario, tipoServico, sequencia, idPagamentoAnuncio,
+                idPagamentoAnuncioPix, valorCentavos, SituacaoPagamentoServico.PAGO, inicioEm, fimEm, agora);
+    }
+
+    public ServicoContratadoEntity(UUID id, UUID idOportunidade, UUID idUsuario,
+            TipoServicoContratado tipoServico, short sequencia, UUID idPagamentoAnuncio,
+            UUID idPagamentoAnuncioPix, long valorCentavos, SituacaoPagamentoServico situacaoPagamento,
+            Instant inicioEm, Instant fimEm, Instant agora) {
         this.id = Objects.requireNonNull(id);
         this.idOportunidade = Objects.requireNonNull(idOportunidade);
         this.idUsuario = Objects.requireNonNull(idUsuario);
@@ -73,11 +81,20 @@ public class ServicoContratadoEntity {
         this.idPagamentoAnuncio = idPagamentoAnuncio;
         this.idPagamentoAnuncioPix = idPagamentoAnuncioPix;
         this.valorCentavos = valorCentavos;
-        this.situacaoPagamento = SituacaoPagamentoServico.PAGO;
+        this.situacaoPagamento = Objects.requireNonNull(situacaoPagamento);
         this.situacaoExecucao = SituacaoExecucaoServico.PENDENTE;
         this.inicioEm = Objects.requireNonNull(inicioEm);
         this.fimEm = fimEm;
         this.criadoEm = Objects.requireNonNull(agora);
+        this.atualizadoEm = agora;
+    }
+
+    /** Atualiza a situação do pagamento de forma idempotente. */
+    public void atualizarSituacaoPagamento(SituacaoPagamentoServico novaSituacao, Instant agora) {
+        Objects.requireNonNull(novaSituacao);
+        Objects.requireNonNull(agora);
+        if (this.situacaoPagamento == novaSituacao) return;
+        this.situacaoPagamento = novaSituacao;
         this.atualizadoEm = agora;
     }
 

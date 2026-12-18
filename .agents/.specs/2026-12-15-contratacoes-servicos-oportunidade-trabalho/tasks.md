@@ -1,5 +1,12 @@
 # Tasks: contratações de serviços e oportunidade de trabalho
 
+## Alternância entre PIX e cartão
+
+- [x] Liberar as trocas no Android até a conclusão e limpar a tentativa anterior, inclusive ao tocar novamente em PIX.
+- [x] Criar um PIX por nova seleção e manter idempotência para repetições técnicas e consulta por ID.
+- [x] Tentar cancelar em segundo plano apenas o PIX anterior, sem bloquear o novo pagamento em caso de falha.
+- [x] Verificar os dois projetos e registrar as evidências e os limites da validação em [validation.md](validation.md).
+
 ## Planejamento
 
 - [x] Confirmar as regras de jornada, pagamento, persistência, consulta, administração e experiência do Android.

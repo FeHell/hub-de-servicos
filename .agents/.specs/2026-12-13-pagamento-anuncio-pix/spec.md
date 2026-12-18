@@ -18,15 +18,16 @@ Permitir que uma conta Empresa escolha cartão ou PIX para pagar a divulgação 
 10. A consulta pertence ao usuário autenticado e à aplicação do token. Se a cobrança ainda estiver aberta e houver `order_id`, o backend relê o Pagar.me para se recuperar de webhook perdido. O app oferece consulta do status e só navega à tela de comemoração quando recebe `PAGO`. Cobranças vencidas sem confirmação passam a `EXPIRADO`.
 11. Não armazenar PAN, CVV, segredo da API nem corpo bruto do provedor. O documento do pagador é armazenado somente no cadastro do usuário, de acordo com esta regra, e não na cobrança. Logs podem conter o identificador local, o ambiente, o recebedor, o status e os IDs públicos do Pagar.me, nunca dados pessoais.
 12. Recusa, indisponibilidade ou resultado inconclusivo preservam a cobrança local para consulta e não geram uma segunda cobrança automática.
-13. Enquanto o PIX estiver aberto, não se inicia pagamento por cartão. Ao escolher cartão no app, o backend relê o pedido, solicita o cancelamento da cobrança e consulta diretamente `/charges/{charge_id}` para confirmar o status autoritativo; a leitura do pedido é usada como verificação adicional enquanto a cobrança continuar aberta. O app só troca para cartão se o provedor confirmar que o PIX não pode mais ser pago; se estiver pago, o app navega à tela de sucesso; em resposta inconclusiva, mantém o PIX e bloqueia outro pagamento, mostrando o motivo retornado pelo backend.
+13. A empresa pode alternar livremente antes de concluir. Selecionar PIX de novo gera outra cobrança com nova chave. O backend tenta cancelar o PIX anterior em segundo plano ao iniciar outro pagamento. Uma falha de cancelamento permite que o PIX antigo expire pela Pagar.me e não bloqueia o próximo pagamento.
 14. Quando push ou banner for selecionado e não houver horário escolhido, a primeira sugestão é o horário atual acrescido de dez minutos, arredondado para a precisão de minuto exibida no formulário.
+15. Ao selecionar PIX (ou tocar em gerar de novo), enquanto a cobrança está sendo gerada e ainda não há resultado, o app exibe indicativo visual explícito de andamento — progresso indeterminado acompanhado do texto "Gerando PIX…" na seção do QR Code e o mesmo rótulo no botão principal desabilitado — em vez de deixar a área vazia até a resposta chegar. O anúncio é feito também por acessibilidade (`announceForAccessibility`). A confirmação do pagamento continua dependendo exclusivamente da resposta do backend.
 
 ## Contrato esperado
 
 - `PUT /api/v1/app/perfil`: aceita `documentoPagador` opcional (vazio limpa, preenchido deve ser CPF/CNPJ válido) e retorna o campo salvo como dígitos.
 - `POST /api/v1/app/anuncios/pagamentos/pix`: recebe UUID de idempotência, categorias escolhidas e opções/datas de push e banner, sem documento do pagador. O backend carrega o CPF/CNPJ do perfil autenticado. Retorna `id`, `status`, `totalCentavos`, `moeda`, `qrCode`, `qrCodeUrl`, `expiraEm`, `mensagem` e `atualizadoEm`.
 - `GET /api/v1/app/anuncios/pagamentos/pix/{id}`: retorna o mesmo contrato para polling do app, restrito ao usuário e à aplicação autenticados.
-- `POST /api/v1/app/anuncios/pagamentos/pix/{id}/cancelar`: solicita o cancelamento da cobrança PIX do próprio usuário e da aplicação, confirma o estado pelo recurso da cobrança no Pagar.me e só libera a troca de método quando a cobrança não puder mais ser paga.
+- `POST /api/v1/app/anuncios/pagamentos/pix/{id}/cancelar` solicita o cancelamento da cobrança PIX do próprio usuário e da aplicação e confirma o estado pelo recurso da cobrança na Pagar.me. A troca de método independe desse retorno.
 - `POST /api/v1/webhooks/pagar-me/pix`: recebe o evento do Pagar.me sem sessão do app. O retorno é vazio; falhas transitórias do provedor retornam erro para permitir a retentativa do webhook.
 
 ## Validação
@@ -41,11 +42,11 @@ Permitir que uma conta Empresa escolha cartão ou PIX para pagar a divulgação 
 
 ## Fora desta etapa
 
-- Estorno, cancelamento administrativo, histórico de cobranças e conciliação financeira.
+- Cancelamento administrativo, histórico de cobranças e conciliação financeira. (O estorno administrativo de pagamento `PAGO` foi implementado na spec de contratações/oportunidades.)
 - Envio efetivo de push ou publicação do banner após a aprovação.
 
 ## Estado da implementação
 
 - Backend: endpoints autenticados para criar e consultar cobranças, persistência/idempotência, leitura do status no Pagar.me, webhook com confirmação consultada no provedor e split de 100% para o recebedor da plataforma.
-- Android: escolha entre cartão e PIX, CPF/CNPJ mascarado e salvo em Meu Cadastro, chamadas autenticadas de criação/consulta, QR/código copia e cola e tela de sucesso somente após `PAGO`. Para alternar de PIX pendente para cartão, a confirmação do usuário aciona o cancelamento e espera a confirmação da cobrança no Pagar.me.
+- No Android, cada seleção válida de PIX gera um novo QR e código copia e cola. A consulta mantém a cobrança e a tela de sucesso depende da confirmação de pagamento.
 - O backend exige nome, e-mail, telefone, CPF/CNPJ e endereço de cobrança válidos no perfil da empresa para montar o customer Pagar.me. Nenhum pagamento real foi confirmado como parte da validação de build/testes.

@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +25,8 @@ import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
 import br.com.hubdeservicos.entity.usuario.PapelUsuario;
 import br.com.hubdeservicos.entity.usuario.StatusUsuario;
 import br.com.hubdeservicos.entity.usuario.UsuarioEntity;
+import br.com.hubdeservicos.repository.app.PagamentoAnuncioPixRepository;
+import br.com.hubdeservicos.repository.app.PagamentoAnuncioRepository;
 import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
 import br.com.hubdeservicos.service.administracao.PermissoesPlataformaService;
 import br.com.hubdeservicos.service.autenticacao.AutenticacaoService;
@@ -80,12 +84,54 @@ class PagamentoPixServiceTest {
     }
 
     @Test
-    void geraQrCodeRecalculandoPrecoEPersistindoCobranca() {
+    void chaveNovaSubstituiPixPendenteERepeticaoDaChavePreservaACobranca() {
+        var repositorio = mock(PagamentoAnuncioPixRepository.class);
+        var contratacoes = mock(ContratacaoOportunidadeService.class);
+        var dados = new PagamentoAnuncioPixPersistencia(repositorio, mock(PagamentoAnuncioRepository.class),
+                usuarios, contratacoes);
+        when(usuarios.bloquearPorId(USUARIO)).thenReturn(Optional.of(usuario()));
+        var anterior = pagamentoPendente();
+        var novo = new PagamentoAnuncioPixEntity(UUID.randomUUID(), USUARIO, APLICACAO,
+                anterior.getHashRequisicao(), "DEV", 1000, 1000, 500, conta().getRecipientMaster(),
+                json.createObjectNode(), AGORA.plusSeconds(3600), AGORA);
+        when(repositorio.findFirstByIdUsuarioAndIdAplicacaoAndAmbienteAndStatusInOrderByCriadoEmDesc(
+                eq(USUARIO), eq(APLICACAO), eq("DEV"), any())).thenReturn(Optional.of(anterior));
+        when(repositorio.saveAndFlush(novo)).thenReturn(novo);
+
+        var registro = dados.registrar(novo, AGORA);
+        assertThat(registro.criado()).isTrue();
+        assertThat(registro.pagamento().getId()).isEqualTo(novo.getId());
+        assertThat(registro.idPixAnterior()).isEqualTo(anterior.getId());
+        assertThat(anterior.getStatus()).isEqualTo("PENDENTE");
+
+        when(repositorio.findByIdUsuarioAndIdAplicacaoAndIdempotencia(USUARIO, APLICACAO, novo.getId()))
+                .thenReturn(Optional.of(novo));
+        var repetido = dados.registrar(novo, AGORA);
+        assertThat(repetido.criado()).isFalse();
+        assertThat(repetido.pagamento()).isSameAs(novo);
+        assertThat(repetido.idPixAnterior()).isNull();
+        verify(repositorio).saveAndFlush(any());
+        // A oportunidade nasce na geração do QR Code, uma única vez por pagamento novo.
+        verify(contratacoes).registrarPix(eq(novo), eq(AGORA));
+    }
+
+    @Test
+    void falhaNaBuscaDoPixAnteriorNaoInterrompeCartao() {
+        when(persistencia.localizarAberto(USUARIO, APLICACAO, "DEV"))
+                .thenThrow(new IllegalStateException("Indisponível"));
+
+        servico.cancelarPixAbertoEmSegundoPlano(USUARIO, APLICACAO, "DEV");
+
+        verify(persistencia).localizarAberto(USUARIO, APLICACAO, "DEV");
+        verifyNoInteractions(clientePagarme);
+    }
+
+    @Test
+    void geraNovoQrComPrecoRecalculadoMesmoSeFalharOCancelamentoAnterior() {
         IdentidadeJwtVO identidade = identidade();
         autorizar();
         when(persistencia.localizarPorIdempotencia(USUARIO, APLICACAO, IDEMPOTENCIA))
                 .thenReturn(Optional.empty());
-        when(persistencia.localizarAberto(USUARIO, APLICACAO)).thenReturn(Optional.empty());
         when(ambientes.atual()).thenReturn(Ambiente.DEV);
         var conta = conta();
         when(autenticacaoPagarme.selecionarConta()).thenReturn(conta);
@@ -94,8 +140,11 @@ class PagamentoPixServiceTest {
         when(parametros.consultar()).thenReturn(new ParametrosAnuncioBean(
                 new BigDecimal("10.00"), new BigDecimal("5.00"), 10, 48));
         var novo = pagamento(conta);
+        UUID idAnterior = UUID.randomUUID();
+        when(persistencia.localizarPorId(idAnterior, USUARIO, APLICACAO))
+                .thenThrow(new IllegalStateException("Falha simulada de cancelamento"));
         when(persistencia.registrar(any(PagamentoAnuncioPixEntity.class), any(Instant.class)))
-                .thenReturn(new PagamentoAnuncioPixPersistencia.Registro(novo, true));
+                .thenReturn(new PagamentoAnuncioPixPersistencia.Registro(novo, true, idAnterior));
         when(clientePagarme.criarPedidoPix(eq(conta), eq(novo), eq(usuario), eq("32359813811"),
                 any(EnderecoCobranca.class), eq(3600)))
                 .thenReturn(new ClientePedidosPagarme.PedidoPixRemoto("or_12345678", "hub-pix-" + novo.getId(),
@@ -120,6 +169,8 @@ class PagamentoPixServiceTest {
         assertThat(resposta.qrCodeUrl()).isEqualTo("https://api.pagar.me/pix/or_12345678");
         assertThat(resposta.expiraEm()).isEqualTo(AGORA.plusSeconds(3600));
         verify(persistencia).registrar(any(PagamentoAnuncioPixEntity.class), eq(AGORA));
+        verify(persistencia, timeout(2000)).localizarPorId(idAnterior, USUARIO, APLICACAO);
+        verify(persistencia, never()).localizarPorId(novo.getId(), USUARIO, APLICACAO);
     }
 
     @Test
@@ -189,7 +240,6 @@ class PagamentoPixServiceTest {
         autorizar();
         when(persistencia.localizarPorIdempotencia(USUARIO, APLICACAO, IDEMPOTENCIA))
                 .thenReturn(Optional.empty());
-        when(persistencia.localizarAberto(USUARIO, APLICACAO)).thenReturn(Optional.empty());
         when(ambientes.atual()).thenReturn(Ambiente.DEV);
         when(autenticacaoPagarme.selecionarConta()).thenReturn(conta());
         var usuario = usuario();
@@ -209,7 +259,6 @@ class PagamentoPixServiceTest {
         autorizar();
         when(persistencia.localizarPorIdempotencia(USUARIO, APLICACAO, IDEMPOTENCIA))
                 .thenReturn(Optional.empty());
-        when(persistencia.localizarAberto(USUARIO, APLICACAO)).thenReturn(Optional.empty());
         when(ambientes.atual()).thenReturn(Ambiente.DEV);
         var conta = conta();
         when(autenticacaoPagarme.selecionarConta()).thenReturn(conta);
@@ -221,7 +270,7 @@ class PagamentoPixServiceTest {
                 .thenAnswer(inv -> {
                     PagamentoAnuncioPixEntity pagamento = inv.getArgument(0);
                     criados.add(pagamento);
-                    return new PagamentoAnuncioPixPersistencia.Registro(pagamento, true);
+                    return new PagamentoAnuncioPixPersistencia.Registro(pagamento, true, null);
                 });
         when(clientePagarme.criarPedidoPix(any(), any(), any(), any(), any(), eq(3600)))
                 .thenAnswer(inv -> {

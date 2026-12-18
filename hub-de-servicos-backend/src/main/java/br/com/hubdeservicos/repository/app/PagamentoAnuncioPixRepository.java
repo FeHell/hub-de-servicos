@@ -13,8 +13,8 @@ public interface PagamentoAnuncioPixRepository extends JpaRepository<PagamentoAn
     Optional<PagamentoAnuncioPixEntity> findByIdAndIdUsuarioAndIdAplicacao(
             UUID id, UUID idUsuario, UUID idAplicacao);
 
-    Optional<PagamentoAnuncioPixEntity> findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
-            UUID idUsuario, UUID idAplicacao, List<String> status);
+    Optional<PagamentoAnuncioPixEntity> findFirstByIdUsuarioAndIdAplicacaoAndAmbienteAndStatusInOrderByCriadoEmDesc(
+            UUID idUsuario, UUID idAplicacao, String ambiente, List<String> status);
 
     Optional<PagamentoAnuncioPixEntity> findFirstByIdPedidoPagarme(String idPedidoPagarme);
 

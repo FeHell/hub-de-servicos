@@ -188,7 +188,7 @@ public class PagamentoAnuncioService {
                     "Outro pagamento já foi iniciado. Nenhuma cobrança adicional foi criada.",
                     anterior.atualizadoEm());
         }
-        pagamentosPix.cancelarPixAbertoEmSegundoPlano(idUsuario, idAplicacao);
+        pagamentosPix.cancelarPixAbertoEmSegundoPlano(idUsuario, idAplicacao, persistido.getAmbiente());
         return iniciarOuConsultar(conta, persistido, idUsuario, idAplicacao, false);
     }
 
@@ -376,12 +376,14 @@ public class PagamentoAnuncioService {
     }
 
     private static boolean encerrado(String status) {
-        return "PAGO".equals(status) || "RECUSADO".equals(status) || "ERRO".equals(status);
+        return "PAGO".equals(status) || "RECUSADO".equals(status) || "ERRO".equals(status)
+                || "ESTORNADO".equals(status);
     }
 
     private static String statusLocal(String statusRemoto) {
         return switch (statusRemoto.toLowerCase(java.util.Locale.ROOT)) {
             case "paid" -> "PAGO";
+            case "refunded", "pending_refund" -> "ESTORNADO";
             case "failed", "canceled", "cancelled" -> "RECUSADO";
             default -> "PENDENTE";
         };
@@ -397,6 +399,7 @@ public class PagamentoAnuncioService {
         return switch (status) {
             case "PAGO" -> "Pagamento aprovado.";
             case "RECUSADO" -> "Pagamento recusado. Confira o cartão ou selecione outro.";
+            case "ESTORNADO" -> "O pagamento foi estornado.";
             case "ERRO" -> "O serviço de pagamento está indisponível. Tente novamente mais tarde.";
             default -> "Pagamento em processamento. Consulte o status antes de tentar novamente.";
         };

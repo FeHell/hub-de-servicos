@@ -61,7 +61,7 @@ internal class EncontrarTrabalhadorView(
     private var periodosBanner = estado.anuncio.periodosBanner
         .coerceIn(1, precificacao.maximoPeriodosBanner)
     private var inicioBanner: LocalDateTime? = estado.anuncio.inicioBanner
-    private var formaPagamento = estado.anuncio.formaPagamento
+    private val formaPagamento = estado.anuncio.formaPagamento
     private val cartoes: List<CartaoSeguro> = estado.cartoes
     private val cartoesCarregados: Boolean = estado.cartoesCarregados
     private val nomeEmpresa: String = estado.perfil?.nome?.trim().orEmpty()
@@ -716,11 +716,7 @@ internal class EncontrarTrabalhadorView(
         val pagamento = estado.pagamentoAnuncio
         resultadoPagamento.visibility = if (pagamento == null) View.GONE else View.VISIBLE
         if (pagamento != null) {
-            val pixAguardandoExpiracao = formaPagamento == FormaPagamentoAnuncio.CARTAO_CREDITO &&
-                pagamento.formaPagamento == FormaPagamentoAnuncio.PIX &&
-                pagamento.status in setOf("PENDENTE", "PROCESSANDO", "INDETERMINADO")
             val situacao = when {
-                pixAguardandoExpiracao -> context.getString(R.string.pix_expiracao_automatica_cartao)
                 pagamento.status == "PAGO" && pagamento.formaPagamento == FormaPagamentoAnuncio.PIX -> {
                     context.getString(R.string.pagamento_sucesso_pix,
                         MascaraMoeda.formato(BigDecimal.valueOf(pagamento.totalCentavos, 2)))
@@ -748,9 +744,10 @@ internal class EncontrarTrabalhadorView(
             R.string.anuncio_etapa_continuar
         } else {
             val pagamento = estado.pagamentoAnuncio
-            val pagamentoAbertoMesmaForma = pagamento != null && pagamento.formaPagamento == formaPagamento &&
-                pagamento.status in setOf("PENDENTE", "PROCESSANDO", "INDETERMINADO")
+            val pagamentoAbertoMesmaForma = pagamento?.formaPagamento == formaPagamento && pagamento.emAberto
             when {
+                formaPagamento == FormaPagamentoAnuncio.PIX && estado.carregando && pagamento == null ->
+                    R.string.pix_gerando
                 pagamento?.status == "PAGO" -> R.string.pagamento_confirmado
                 pagamentoAbertoMesmaForma && pagamento?.status == "INDETERMINADO" -> R.string.pagamento_verificar
                 pagamentoAbertoMesmaForma -> R.string.pagamento_consultar
@@ -789,34 +786,17 @@ internal class EncontrarTrabalhadorView(
         seletorFormaPagamento.removeAllViews()
         seletorFormaPagamento.adicionar(context.texto(context.getString(R.string.pagamento_forma_rotulo),
             15, R.color.gastro_texto, Typeface.DEFAULT_BOLD))
-        val pagamentoEmAberto = estado.pagamentoAnuncio?.status in
-            setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
-        val pixAberto = pagamentoEmAberto &&
-            estado.pagamentoAnuncio?.formaPagamento == FormaPagamentoAnuncio.PIX
         listOf(
             FormaPagamentoAnuncio.CARTAO_CREDITO to R.string.pagamento_forma_cartao,
             FormaPagamentoAnuncio.PIX to R.string.pagamento_forma_pix
         ).forEach { (forma, rotulo) ->
             val (linha, _) = linhaOpcao(context.getString(rotulo), null,
                 { formaPagamento == forma }) {
-                if (formaPagamento == forma) {
-                    if (forma == FormaPagamentoAnuncio.PIX) gerarPixSeValido()
-                    return@linhaOpcao
-                }
-                if (pixAberto && forma == FormaPagamentoAnuncio.CARTAO_CREDITO) {
-                    alterarFormaPagamento(forma)
-                    return@linhaOpcao
-                }
-                if (pagamentoEmAberto) return@linhaOpcao
-                formaPagamento = forma
+                if (etapaAtual != 2 || !estado.podeSelecionarPagamento) return@linhaOpcao
                 salvar()
-                renderizarSeletorPagamento()
-                atualizarPagamento()
-                atualizarResumo()
-                if (forma == FormaPagamentoAnuncio.PIX) gerarPixSeValido()
+                alterarFormaPagamento(forma)
             }
-            if (estado.carregando || pagamentoEmAberto &&
-                !(pixAberto && forma == FormaPagamentoAnuncio.CARTAO_CREDITO)) {
+            if (!estado.podeSelecionarPagamento) {
                 linha.isEnabled = false
                 linha.alpha = if (formaPagamento == forma) 1f else 0.55f
             }
@@ -824,39 +804,46 @@ internal class EncontrarTrabalhadorView(
         }
     }
 
-    private fun gerarPixSeValido() {
-        if (etapaAtual != 2 || formaPagamento != FormaPagamentoAnuncio.PIX || estado.carregando ||
-            estado.pagamentoAnuncio != null) return
-        val rascunho = rascunhoAtual()
-        if (rascunho.podeContinuar(estado.perfil?.documentoPagador) &&
-            estado.perfil?.enderecoCobranca?.valido() == true) {
-            salvar()
-            pagarAnuncio(rascunho)
-        }
-    }
-
     private fun renderizarQrPix(pagamento: br.com.hubdeservicos.android.auth.PagamentoAnuncioResultado?) {
         secaoQrPix.removeAllViews()
         imagemQrPix.visibility = View.GONE
         imagemQrPix.tag = null
-        val codigo = pagamento?.takeIf {
-            formaPagamento == FormaPagamentoAnuncio.PIX &&
-                it.formaPagamento == FormaPagamentoAnuncio.PIX &&
-                it.status in setOf("PENDENTE", "PROCESSANDO", "INDETERMINADO")
-        }?.qrCode?.takeIf(String::isNotBlank)
         val pixAberto = pagamento?.takeIf {
             formaPagamento == FormaPagamentoAnuncio.PIX &&
-                it.formaPagamento == FormaPagamentoAnuncio.PIX &&
-                it.status in setOf("PENDENTE", "PROCESSANDO", "INDETERMINADO")
+                it.formaPagamento == FormaPagamentoAnuncio.PIX && it.emAberto
         }
-        if (pixAberto == null) {
+        // Enquanto a cobrança é gerada (pagamento ainda nulo), a seção fica visível com
+        // progresso indeterminado e texto explícito, em vez de sumir até a resposta chegar.
+        val gerandoPix = formaPagamento == FormaPagamentoAnuncio.PIX && estado.carregando && pagamento == null
+        if (pixAberto == null && !gerandoPix) {
             secaoQrPix.visibility = View.GONE
             return
         }
         secaoQrPix.visibility = View.VISIBLE
+        if (gerandoPix) {
+            val rotulo = context.getString(R.string.pix_gerando)
+            val linha = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                contentDescription = rotulo
+            }
+            val progresso = ProgressBar(context).apply {
+                contentDescription = rotulo
+                isIndeterminate = true
+            }
+            linha.addView(progresso, LayoutParams(context.dp(28), context.dp(28)).apply {
+                rightMargin = context.dp(10)
+            })
+            linha.adicionar(context.texto(rotulo, 15, R.color.gastro_texto, Typeface.DEFAULT_BOLD))
+            secaoQrPix.adicionar(linha)
+            linha.announceForAccessibility(rotulo)
+            return
+        }
+        val pixEmExibicao = pixAberto ?: return
+        val codigo = pixEmExibicao.qrCode?.takeIf(String::isNotBlank)
         secaoQrPix.adicionar(context.texto(context.getString(R.string.pix_qr_instrucao), 14,
             R.color.gastro_texto))
-        val urlImagem = pixAberto.qrCodeUrl?.takeIf(String::isNotBlank)
+        val urlImagem = pixEmExibicao.qrCodeUrl?.takeIf(String::isNotBlank)
         if (urlImagem != null || codigo != null) {
             imagemQrPix.setImageDrawable(null)
             secaoQrPix.addView(imagemQrPix, LayoutParams(context.dp(220), context.dp(220)).apply {
@@ -867,7 +854,7 @@ internal class EncontrarTrabalhadorView(
                 visibility = View.GONE
             }
             secaoQrPix.adicionar(avisoImagem, 6)
-            carregarImagemQr(pixAberto.id) { carregada ->
+            carregarImagemQr(pixEmExibicao.id) { carregada ->
                 if (!carregada) {
                     avisoImagem.text = context.getString(R.string.pix_qr_imagem_indisponivel)
                     avisoImagem.visibility = View.VISIBLE
@@ -892,7 +879,7 @@ internal class EncontrarTrabalhadorView(
                 Toast.makeText(context, R.string.pix_codigo_copiado, Toast.LENGTH_SHORT).show()
             }, 8)
         }
-        pixAberto.expiraEm?.let { valor ->
+        pixEmExibicao.expiraEm?.let { valor ->
             val expiracao = runCatching { Instant.parse(valor).atZone(java.time.ZoneId.systemDefault())
                 .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.forLanguageTag("pt-BR")))
             }.getOrNull()
@@ -1195,8 +1182,7 @@ internal class EncontrarTrabalhadorView(
         if (!rascunho.podeContinuar(estado.perfil?.documentoPagador)
             || estado.perfil?.enderecoCobranca?.valido() != true) return
         salvar()
-        if (pagamento != null && pagamento.formaPagamento == formaPagamento && pagamento.status in
-            setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")) {
+        if (pagamento?.formaPagamento == formaPagamento && pagamento.emAberto) {
             consultarPagamento(pagamento.id)
         } else {
             pagarAnuncio(rascunho)

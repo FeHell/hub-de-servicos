@@ -14,6 +14,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PagamentoPixTest {
+    @Test fun selecionarPixDescartaTentativaAnteriorSemPerderRascunho() {
+        val pix = FormaPagamentoAnuncio.PIX
+        val anuncio = RascunhoAnuncio(vagas = setOf("GARCOM"), cartaoId = "cartao",
+            formaPagamento = pix, idempotenciaPagamento = "anterior", etapaAtual = 2)
+        for (status in listOf("PENDENTE", "PROCESSANDO", "INDETERMINADO", "EXPIRADO", "RECUSADO")) {
+            val anterior = Estado(anuncio = anuncio, pagamentoAnuncio = PagamentoAnuncioResultado(
+                "anterior", status, 1000, "BRL", "PIX", "", "", pix, "codigo-antigo"))
+            val cartao = anterior.selecionarPagamento(FormaPagamentoAnuncio.CARTAO_CREDITO)
+            assertTrue(cartao.podeSelecionarPagamento)
+            assertEquals(FormaPagamentoAnuncio.CARTAO_CREDITO, cartao.anuncio.formaPagamento)
+            assertEquals(null, cartao.pagamentoAnuncio)
+            for (origem in listOf(anterior, cartao)) {
+                val novo = origem.selecionarPagamento(pix)
+                assertEquals(anuncio.copy(idempotenciaPagamento = null), novo.anuncio)
+                assertEquals(null, novo.pagamentoAnuncio)
+            }
+        }
+    }
+
+    @Test fun naoSubstituiPagamentoConfirmadoEmEnvioOuCartaoJaSubmetido() {
+        val pix = FormaPagamentoAnuncio.PIX
+        val cartao = PagamentoAnuncioResultado("atual", "PENDENTE", 1000, "BRL", "", "", "")
+        val pago = cartao.copy(formaPagamento = pix, status = "PAGO")
+        for (estado in listOf(Estado(carregando = true), Estado(pagamentoAnuncio = cartao),
+            Estado(pagamentoAnuncio = pago))) {
+            assertFalse(estado.podeSelecionarPagamento)
+            assertEquals(estado, estado.selecionarPagamento(pix))
+        }
+    }
+
     @Test fun mascaraCpfCnpjToleraDigitacaoColagemETransicao() {
         assertEquals("5", MascaraCartao.documento("5"))
         assertEquals("529.982.247-25", MascaraCartao.documento("52998224725"))

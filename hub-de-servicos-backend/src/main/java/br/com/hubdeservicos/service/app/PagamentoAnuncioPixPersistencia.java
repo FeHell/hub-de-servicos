@@ -34,7 +34,7 @@ public class PagamentoAnuncioPixPersistencia {
         usuarios.bloquearPorId(pagamento.getIdUsuario()).orElseThrow();
         var mesmaChave = pagamentos.findByIdUsuarioAndIdAplicacaoAndIdempotencia(
                 pagamento.getIdUsuario(), pagamento.getIdAplicacao(), pagamento.getIdempotencia());
-        if (mesmaChave.isPresent()) return new Registro(mesmaChave.get(), false);
+        if (mesmaChave.isPresent()) return new Registro(mesmaChave.get(), false, null);
         var cartaoAberto = pagamentosCartao.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
                 pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
                 List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
@@ -42,19 +42,18 @@ public class PagamentoAnuncioPixPersistencia {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Conclua ou consulte o pagamento com cartão atual antes de gerar um PIX.");
         }
-        var aberto = pagamentos.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
-                pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
-                List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
-        if (aberto.isPresent()) {
-            var existente = aberto.get();
-            if (!existente.expirado(agora)) return new Registro(existente, false);
-            existente.expirar(mensagemExpirado(), agora);
-            pagamentos.saveAndFlush(existente);
-        }
-        return new Registro(pagamentos.saveAndFlush(pagamento), true);
+        // Capturar o ID sob o bloqueio do usuário evita que a tarefa assíncrona cancele o novo PIX.
+        UUID idPixAnterior = localizarAberto(pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
+                pagamento.getAmbiente()).filter(pix -> !pix.expirado(agora))
+                .map(PagamentoAnuncioPixEntity::getId).orElse(null);
+        var persistido = pagamentos.saveAndFlush(pagamento);
+        // A oportunidade nasce já na geração do QR Code (serviços PENDENTE):
+        // o PIX pode ser salvo e a tela fechada, e o webhook apenas a confirma.
+        contratacoes.registrarPix(persistido, agora);
+        return new Registro(persistido, true, idPixAnterior);
     }
 
-    public record Registro(PagamentoAnuncioPixEntity pagamento, boolean criado) {
+    public record Registro(PagamentoAnuncioPixEntity pagamento, boolean criado, UUID idPixAnterior) {
     }
 
     @Transactional(readOnly = true)
@@ -69,9 +68,9 @@ public class PagamentoAnuncioPixPersistencia {
     }
 
     @Transactional(readOnly = true)
-    public Optional<PagamentoAnuncioPixEntity> localizarAberto(UUID usuario, UUID aplicacao) {
-        return pagamentos.findFirstByIdUsuarioAndIdAplicacaoAndStatusInOrderByCriadoEmDesc(
-                usuario, aplicacao, List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
+    public Optional<PagamentoAnuncioPixEntity> localizarAberto(UUID usuario, UUID aplicacao, String ambiente) {
+        return pagamentos.findFirstByIdUsuarioAndIdAplicacaoAndAmbienteAndStatusInOrderByCriadoEmDesc(
+                usuario, aplicacao, ambiente, List.of("PROCESSANDO", "PENDENTE", "INDETERMINADO"));
     }
 
     @Transactional
@@ -82,6 +81,11 @@ public class PagamentoAnuncioPixPersistencia {
         var pagamento = pagamentos.findByIdAndIdUsuarioAndIdAplicacao(id, usuario, aplicacao).orElseThrow();
         pagamento.registrarPix(idPedido, idCobranca, idTransacao, statusPedido, statusCobranca,
                 qrCode, qrCodeUrl, expiraEm, status, mensagem, agora);
+        if ("PAGO".equals(status)) {
+            contratacoes.confirmarPix(pagamento, agora);
+        } else if ("ESTORNADO".equals(status)) {
+            contratacoes.estornarPix(pagamento, agora);
+        }
         return pagamento;
     }
 
@@ -110,6 +114,8 @@ public class PagamentoAnuncioPixPersistencia {
                 statusPedido, statusCobranca, qrCode, qrCodeUrl, expiraEm, mensagem, eventoId, agora);
         if ("PAGO".equals(status)) {
             contratacoes.confirmarPix(pagamento, agora);
+        } else if ("ESTORNADO".equals(status)) {
+            contratacoes.estornarPix(pagamento, agora);
         }
         return pagamento;
     }

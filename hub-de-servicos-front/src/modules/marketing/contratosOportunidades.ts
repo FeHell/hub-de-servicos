@@ -2,7 +2,7 @@ export type ModalidadeJornada = 'DATA_ESPECIFICA' | 'INTERVALO_DATAS'
 export type TipoServicoContratado = 'PUSH' | 'BANNER'
 export type SituacaoExecucaoServico = 'PENDENTE' | 'AGENDADO' | 'EXECUTADO' | 'CANCELADO'
 export type SituacaoExecucaoAgregada = SituacaoExecucaoServico | 'MISTA'
-export type SituacaoPagamentoServico = 'PAGO' | 'ESTORNADO'
+export type SituacaoPagamentoServico = 'PENDENTE' | 'PAGO' | 'ESTORNADO'
 export type FormaPagamento = 'CARTAO' | 'PIX'
 
 export interface PaginaOportunidades<T> {

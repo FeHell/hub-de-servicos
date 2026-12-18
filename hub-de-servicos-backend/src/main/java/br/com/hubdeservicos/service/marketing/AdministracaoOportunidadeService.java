@@ -31,7 +31,14 @@ import br.com.hubdeservicos.repository.app.PagamentoAnuncioRepository;
 import br.com.hubdeservicos.repository.app.ServicoContratadoRepository;
 import br.com.hubdeservicos.repository.app.ServicoContratadoRepository.ResumoServico;
 import br.com.hubdeservicos.repository.usuario.UsuarioRepository;
+import br.com.hubdeservicos.service.app.ClientePedidosPagarme;
 import br.com.hubdeservicos.service.app.JornadaTrabalhoValidador;
+import br.com.hubdeservicos.service.app.PagamentoAnuncioPersistencia;
+import br.com.hubdeservicos.service.app.PagamentoAnuncioPixPersistencia;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme.ContaVO;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -44,6 +51,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -54,6 +63,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @PreAuthorize("@acessoAdministrativo.plataforma(authentication)")
 public class AdministracaoOportunidadeService {
+    private static final Logger LOG = LoggerFactory.getLogger(AdministracaoOportunidadeService.class);
+
     private final OportunidadeTrabalhoRepository oportunidades;
     private final OportunidadeVagaRepository vagas;
     private final OportunidadeJornadaRepository jornadas;
@@ -62,12 +73,21 @@ public class AdministracaoOportunidadeService {
     private final PagamentoAnuncioPixRepository pagamentosPix;
     private final UsuarioRepository usuarios;
     private final AplicacaoRepository aplicacoes;
+    private final AmbienteServicosService ambientes;
+    private final AutenticacaoPagarme autenticacaoPagarme;
+    private final ClientePedidosPagarme clientePagarme;
+    private final PagamentoAnuncioPixPersistencia persistenciaPix;
+    private final PagamentoAnuncioPersistencia persistenciaCartao;
+    private final Clock relogio;
 
     public AdministracaoOportunidadeService(OportunidadeTrabalhoRepository oportunidades,
             OportunidadeVagaRepository vagas, OportunidadeJornadaRepository jornadas,
             ServicoContratadoRepository servicos, PagamentoAnuncioRepository pagamentosCartao,
             PagamentoAnuncioPixRepository pagamentosPix, UsuarioRepository usuarios,
-            AplicacaoRepository aplicacoes) {
+            AplicacaoRepository aplicacoes, AmbienteServicosService ambientes,
+            AutenticacaoPagarme autenticacaoPagarme, ClientePedidosPagarme clientePagarme,
+            PagamentoAnuncioPixPersistencia persistenciaPix,
+            PagamentoAnuncioPersistencia persistenciaCartao, Clock relogio) {
         this.oportunidades = oportunidades;
         this.vagas = vagas;
         this.jornadas = jornadas;
@@ -76,6 +96,12 @@ public class AdministracaoOportunidadeService {
         this.pagamentosPix = pagamentosPix;
         this.usuarios = usuarios;
         this.aplicacoes = aplicacoes;
+        this.ambientes = ambientes;
+        this.autenticacaoPagarme = autenticacaoPagarme;
+        this.clientePagarme = clientePagarme;
+        this.persistenciaPix = persistenciaPix;
+        this.persistenciaCartao = persistenciaCartao;
+        this.relogio = relogio;
     }
 
     @Transactional(readOnly = true)
@@ -199,6 +225,140 @@ public class AdministracaoOportunidadeService {
                         empresa.getEmail(), empresa.getTelefone()),
                 new AplicacaoBean(aplicacao.getId(), aplicacao.getSlug(), aplicacao.getNome()),
                 vagasBean, localizacao, jornadasBean, servicosBean, pagamento);
+    }
+
+    /**
+     * Estorna no provedor (Pagar.me) um pagamento {@code PAGO} vinculado à
+     * oportunidade e reflete o estorno localmente (pagamento e serviços).
+     * Sem transação aberta durante a chamada externa: a atualização local usa
+     * as unidades transacionais de persistência já existentes. O ambiente é o
+     * global {@code DEV_MODE} — nunca se troca o modo para estornar outro ambiente.
+     */
+    public OportunidadeDetalheBean estornar(UUID id) {
+        oportunidades.findById(id).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Oportunidade de trabalho não encontrada."));
+        List<ServicoContratadoEntity> servicosEntidades = servicos
+                .findByIdOportunidadeOrderByTipoServicoAscSequenciaAsc(id);
+        if (servicosEntidades.isEmpty()) {
+            throw new IllegalStateException("Oportunidade sem serviços contratados.");
+        }
+        ServicoContratadoEntity primeiro = servicosEntidades.getFirst();
+        Instant agora = relogio.instant();
+        if (primeiro.getIdPagamentoAnuncio() != null) {
+            UUID idPagamento = primeiro.getIdPagamentoAnuncio();
+            var pagamento = pagamentosCartao.findById(idPagamento).orElseThrow(() ->
+                    new IllegalStateException("Pagamento da oportunidade não encontrado."));
+            validarEstornavel(pagamento.getStatus(), pagamento.getAmbiente());
+            ContaVO conta = contaDoAmbiente(pagamento.getAmbiente());
+            if (pagamento.getIdPedidoPagarme() == null || pagamento.getIdPedidoPagarme().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "O pagamento ainda não tem pedido no provedor para estorno.");
+            }
+            String idCobranca;
+            try {
+                idCobranca = clientePagarme.consultarPedido(conta, pagamento.getIdPedidoPagarme()).idCobranca();
+            } catch (ClientePedidosPagarme.FalhaPagarme erro) {
+                LOG.error("Falha ao consultar pedido para estorno. oportunidade={} pagamento={} ambiente={} operacao={} http={} codigo={} diagnostico={}",
+                        id, pagamento.getId(), pagamento.getAmbiente(), erro.getOperacao(),
+                        erro.getStatusHttp(), erro.getCodigo(), erro.getDiagnosticoSeguro(), erro);
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Não foi possível consultar a cobrança no provedor para o estorno.");
+            }
+            var retorno = executarEstorno(conta, idCobranca, pagamento.getId(), false);
+            String statusPedido = retorno.statusTransacao() != null && !retorno.statusTransacao().isBlank()
+                    ? retorno.statusTransacao() : retorno.status();
+            persistenciaCartao.atualizar(pagamento.getId(), pagamento.getIdUsuario(), pagamento.getIdAplicacao(),
+                    "ESTORNADO", pagamento.getIdPedidoPagarme(), statusPedido,
+                    "Pagamento estornado pelo administrador.", agora);
+        } else {
+            UUID idPagamento = primeiro.getIdPagamentoAnuncioPix();
+            if (idPagamento == null) {
+                throw new IllegalStateException("Serviço contratado sem referência de pagamento.");
+            }
+            var pagamento = pagamentosPix.findById(idPagamento).orElseThrow(() ->
+                    new IllegalStateException("Pagamento PIX da oportunidade não encontrado."));
+            validarEstornavel(pagamento.getStatus(), pagamento.getAmbiente());
+            ContaVO conta = contaDoAmbiente(pagamento.getAmbiente());
+            String idCobranca = pagamento.getIdCobrancaPagarme();
+            if ((idCobranca == null || idCobranca.isBlank())
+                    && pagamento.getIdPedidoPagarme() != null && !pagamento.getIdPedidoPagarme().isBlank()) {
+                try {
+                    idCobranca = clientePagarme.consultarPedidoPix(conta, pagamento.getIdPedidoPagarme())
+                            .idCobranca();
+                } catch (ClientePedidosPagarme.FalhaPagarme erro) {
+                    LOG.error("Falha ao consultar pedido PIX para estorno. oportunidade={} pagamento={} ambiente={} operacao={} http={} codigo={} diagnostico={}",
+                            id, pagamento.getId(), pagamento.getAmbiente(), erro.getOperacao(),
+                            erro.getStatusHttp(), erro.getCodigo(), erro.getDiagnosticoSeguro(), erro);
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                            "Não foi possível consultar a cobrança PIX no provedor para o estorno.");
+                }
+            }
+            var retorno = executarEstorno(conta, idCobranca, pagamento.getId(), true);
+            persistenciaPix.atualizarSituacao(pagamento.getId(), "ESTORNADO",
+                    pagamento.getIdPedidoPagarme(), idCobranca,
+                    retorno.idTransacao() != null && !retorno.idTransacao().isBlank()
+                            ? retorno.idTransacao() : pagamento.getIdTransacaoPagarme(),
+                    pagamento.getEndToEndId(), pagamento.getStatusPedidoPagarme(), retorno.status(),
+                    pagamento.getQrCode(), pagamento.getQrCodeUrl(), pagamento.getExpiraEm(),
+                    "Pagamento PIX estornado pelo administrador.", null, agora);
+        }
+        LOG.info("Estorno administrativo confirmado. oportunidade={}", id);
+        return consultar(id);
+    }
+
+    private void validarEstornavel(String status, String ambiente) {
+        if (!"PAGO".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Apenas pagamentos com status PAGO podem ser estornados.");
+        }
+        if (!ambiente.equals(ambientes.atual().name())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "O ambiente global mudou desde a criação do pagamento; o estorno não foi tentado.");
+        }
+    }
+
+    private ContaVO contaDoAmbiente(String ambiente) {
+        ContaVO conta = autenticacaoPagarme.selecionarConta();
+        if (!conta.getAmbiente().name().equals(ambiente)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A conta ativa não corresponde ao ambiente do pagamento; o estorno não foi tentado.");
+        }
+        return conta;
+    }
+
+    private ClientePedidosPagarme.CobrancaPixRemota executarEstorno(ContaVO conta, String idCobranca,
+            UUID idPagamento, boolean pix) {
+        if (idCobranca == null || idCobranca.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A cobrança ainda não está disponível no provedor para estorno.");
+        }
+        ClientePedidosPagarme.CobrancaPixRemota retorno;
+        try {
+            LOG.info("Solicitado estorno de cobrança no provedor. pagamento={} pix={} ambiente={}",
+                    idPagamento, pix, conta.getAmbiente());
+            retorno = clientePagarme.estornarCobranca(conta, idCobranca);
+        } catch (ClientePedidosPagarme.FalhaPagarme erro) {
+            LOG.error("Falha ao estornar cobrança no provedor. pagamento={} pix={} ambiente={} operacao={} http={} codigo={} diagnostico={}",
+                    idPagamento, pix, conta.getAmbiente(), erro.getOperacao(), erro.getStatusHttp(),
+                    erro.getCodigo(), erro.getDiagnosticoSeguro(), erro);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Não foi possível estornar o pagamento no provedor.");
+        }
+        if (!estornadoNoProvedor(retorno)) {
+            LOG.error("Provedor não confirmou o estorno. pagamento={} pix={} status={} statusTransacao={}",
+                    idPagamento, pix, retorno.status(), retorno.statusTransacao());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "O provedor ainda não confirmou o estorno; tente novamente em instantes.");
+        }
+        return retorno;
+    }
+
+    private static boolean estornadoNoProvedor(ClientePedidosPagarme.CobrancaPixRemota retorno) {
+        String cobranca = retorno.status() == null ? "" : retorno.status().toLowerCase(Locale.ROOT);
+        String transacao = retorno.statusTransacao() == null ? ""
+                : retorno.statusTransacao().toLowerCase(Locale.ROOT);
+        return "canceled".equals(cobranca) || "cancelled".equals(cobranca)
+                || "refunded".equals(transacao) || "pending_refund".equals(transacao);
     }
 
     private PagamentoBean pagamento(List<ServicoContratadoEntity> servicosEntidades) {

@@ -131,6 +131,9 @@ data class PagamentoAnuncioResultado(
     val qrCodeUrl: String? = null,
     val expiraEm: String? = null
 ) {
+    val emAberto: Boolean
+        get() = status == "PENDENTE" || status == "PROCESSANDO" || status == "INDETERMINADO"
+
     companion object {
         fun de(json: JSONObject,
                formaPagamento: FormaPagamentoAnuncio = FormaPagamentoAnuncio.CARTAO_CREDITO): PagamentoAnuncioResultado {

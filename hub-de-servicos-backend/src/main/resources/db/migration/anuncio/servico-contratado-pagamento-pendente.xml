@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+    <changeSet id="20261217-servico-contratado-pagamento-pendente" author="hub">
+        <sql>
+            ALTER TABLE public.servico_contratado DROP CONSTRAINT ck_servico_contratado_situacao_pagamento;
+            ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_situacao_pagamento
+                CHECK (situacao_pagamento IN ('PENDENTE', 'PAGO', 'ESTORNADO'));
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE public.servico_contratado DROP CONSTRAINT ck_servico_contratado_situacao_pagamento;
+                ALTER TABLE public.servico_contratado ADD CONSTRAINT ck_servico_contratado_situacao_pagamento
+                    CHECK (situacao_pagamento IN ('PAGO', 'ESTORNADO'));
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

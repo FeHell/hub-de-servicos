@@ -12,10 +12,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import br.com.hubdeservicos.entity.app.PagamentoAnuncioPixEntity;
 import br.com.hubdeservicos.persistencia.ConexaoPostgresTeste;
 import br.com.hubdeservicos.service.administracao.AcessoAdministrativo;
+import br.com.hubdeservicos.service.app.ClientePedidosPagarme;
 import br.com.hubdeservicos.service.app.PagamentoAnuncioPersistencia;
 import br.com.hubdeservicos.service.app.PagamentoAnuncioPixPersistencia;
+import br.com.hubdeservicos.service.configuracao.AmbienteServicosService.Ambiente;
+import br.com.hubdeservicos.service.configuracao.ConfiguracoesExternasService.StoneVO;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme;
+import br.com.hubdeservicos.service.credenciamento.AutenticacaoPagarme.ContaVO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -35,6 +47,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -65,6 +78,8 @@ class OportunidadeFluxoPostgresTest {
     @Autowired PasswordEncoder senhas;
     @Autowired PagamentoAnuncioPersistencia persistenciaCartao;
     @Autowired PagamentoAnuncioPixPersistencia persistenciaPix;
+    @MockBean ClientePedidosPagarme clientePagarme;
+    @MockBean AutenticacaoPagarme autenticacaoPagarme;
 
     private UUID idAplicacaoApp;
     private String tokenAdmin;
@@ -82,6 +97,7 @@ class OportunidadeFluxoPostgresTest {
 
     @BeforeEach
     void prepararAdmin() throws Exception {
+        when(autenticacaoPagarme.selecionarConta()).thenReturn(contaPagarme());
         idAplicacaoApp = jdbc.queryForObject("select id from aplicacao where slug = 'hub-de-servicos-app'", UUID.class);
         jdbc.update("insert into aplicacao (id, nome, slug, tipo, status) values (?, ?, ?, 'PUBLICO', 'ATIVO')",
                 ADMIN_APP_ID, "Administração de oportunidades", ADMIN_SLUG);
@@ -301,14 +317,26 @@ class OportunidadeFluxoPostgresTest {
     @Test
     void confirmaPixMaterializaContratacaoEExibeDadosPixNoDetalhe() throws Exception {
         var empresa = criarEmpresa("Mercado Gama");
-        UUID pagamentoId = inserirPagamentoPix(empresa.id, 500, "PENDENTE",
-                snapshotApenasPush("2027-03-01T10:00"));
+        // A oportunidade nasce já no registro do pagamento (geração do QR Code),
+        // com os serviços ainda PENDENTE; o PAGO posterior apenas os confirma.
+        var entidade = new PagamentoAnuncioPixEntity(UUID.randomUUID(), empresa.id, idAplicacaoApp,
+                "h".repeat(64), "DEV", 500, 500, 700, "re_plataforma",
+                json.readTree(snapshotApenasPush("2027-03-01T10:00")), AGORA.plusSeconds(3600), AGORA);
+        var registro = persistenciaPix.registrar(entidade, AGORA);
+        assertThat(registro.criado()).isTrue();
+        UUID pagamentoId = registro.pagamento().getId();
+        assertThat(jdbc.queryForObject("select count(*) from oportunidade_trabalho where id_usuario = ?",
+                Long.class, empresa.id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select situacao_pagamento from servico_contratado "
+                + "where id_pagamento_anuncio_pix = ?", String.class, pagamentoId)).isEqualTo("PENDENTE");
 
         persistenciaPix.atualizarSituacao(pagamentoId, "PENDENTE", "or_pix_1", "ch_pix_1", null, null,
                 "pending", "pending", "000201pix", "https://pix.example/qr", AGORA.plusSeconds(3600),
                 "aguardando", null, AGORA);
         assertThat(jdbc.queryForObject("select count(*) from oportunidade_trabalho where id_usuario = ?",
-                Long.class, empresa.id)).isZero();
+                Long.class, empresa.id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select situacao_pagamento from servico_contratado "
+                + "where id_pagamento_anuncio_pix = ?", String.class, pagamentoId)).isEqualTo("PENDENTE");
 
         persistenciaPix.atualizarSituacao(pagamentoId, "PAGO", "or_pix_1", "ch_pix_1", "tran_pix_1",
                 "E12345678", "paid", "paid", "000201pix", "https://pix.example/qr", AGORA.plusSeconds(3600),
@@ -320,6 +348,8 @@ class OportunidadeFluxoPostgresTest {
                 + "and id_pagamento_anuncio is null and id_pagamento_anuncio_pix = ? and tipo_servico = 'PUSH' "
                 + "and sequencia = 1 and valor_centavos = 500", Long.class, oportunidadeId, pagamentoId))
                 .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select situacao_pagamento from servico_contratado "
+                + "where id_pagamento_anuncio_pix = ?", String.class, pagamentoId)).isEqualTo("PAGO");
 
         persistenciaPix.atualizarSituacao(pagamentoId, "PAGO", "or_pix_1", "ch_pix_1", "tran_pix_1",
                 "E12345678", "paid", "paid", "000201pix", "https://pix.example/qr", AGORA.plusSeconds(3600),
@@ -354,6 +384,89 @@ class OportunidadeFluxoPostgresTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
         chamar(get(ADMIN + "?situacaoExecucao=PENDENTE"), tokenAdmin, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    void estornaPixPagoPeloAdministrativoEMarcaPagamentoEServicos() throws Exception {
+        var empresa = criarEmpresa("Mercado Gama");
+        UUID pagamentoId = inserirPagamentoPix(empresa.id, 500, "PENDENTE",
+                snapshotApenasPush("2027-03-01T10:00"));
+        persistenciaPix.atualizarSituacao(pagamentoId, "PAGO", "or_pix_1", "ch_pix_1", "tran_pix_1",
+                "E12345678", "paid", "paid", "000201pix", "https://pix.example/qr", AGORA.plusSeconds(3600),
+                "Pagamento PIX confirmado.", "evt_42", AGORA.plusSeconds(10));
+        UUID oportunidadeId = jdbc.queryForObject(
+                "select id from oportunidade_trabalho where id_usuario = ?", UUID.class, empresa.id);
+
+        when(clientePagarme.estornarCobranca(any(), eq("ch_pix_1")))
+                .thenReturn(new ClientePedidosPagarme.CobrancaPixRemota(
+                        "ch_pix_1", "canceled", "tran_pix_1", "refunded", "E12345678", null, null, null));
+
+        chamar(post(ADMIN + "/" + oportunidadeId + "/estorno"), tokenAdmin, null)
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.pagamento.status").value("ESTORNADO"))
+                .andExpect(jsonPath("$.servicos[0].situacaoPagamento").value("ESTORNADO"));
+        assertThat(jdbc.queryForObject("select status from pagamento_anuncio_pix where id = ?",
+                String.class, pagamentoId)).isEqualTo("ESTORNADO");
+        assertThat(jdbc.queryForObject("select situacao_pagamento from servico_contratado "
+                + "where id_pagamento_anuncio_pix = ?", String.class, pagamentoId)).isEqualTo("ESTORNADO");
+        verify(clientePagarme, times(1)).estornarCobranca(any(), eq("ch_pix_1"));
+
+        // Já estornado: nova tentativa é recusada sem nova chamada ao provedor.
+        chamar(post(ADMIN + "/" + oportunidadeId + "/estorno"), tokenAdmin, null)
+                .andExpect(status().isConflict());
+        verify(clientePagarme, times(1)).estornarCobranca(any(), eq("ch_pix_1"));
+
+        chamar(post(ADMIN + "/" + oportunidadeId + "/estorno"), empresa.token, null)
+                .andExpect(status().isForbidden());
+        chamar(post(ADMIN + "/" + UUID.randomUUID() + "/estorno"), tokenAdmin, null)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void estornaCartaoPagoPeloAdministrativoConsultandoACobrancaDoPedido() throws Exception {
+        var empresa = criarEmpresa("Padaria Alpha");
+        UUID pagamentoId = inserirPagamentoCartao(empresa.id, 500, "PROCESSANDO",
+                snapshotApenasPush("2027-04-01T10:00"), Timestamp.from(AGORA));
+        persistenciaCartao.atualizar(pagamentoId, empresa.id, idAplicacaoApp, "PAGO",
+                "or_card_123", "paid", "Pagamento aprovado.", AGORA);
+        UUID oportunidadeId = jdbc.queryForObject(
+                "select id from oportunidade_trabalho where id_usuario = ?", UUID.class, empresa.id);
+
+        when(clientePagarme.consultarPedido(any(), eq("or_card_123")))
+                .thenReturn(new ClientePedidosPagarme.PedidoRemoto(
+                        "or_card_123", "paid", "ch_card_123", ""));
+        when(clientePagarme.estornarCobranca(any(), eq("ch_card_123")))
+                .thenReturn(new ClientePedidosPagarme.CobrancaPixRemota(
+                        "ch_card_123", "canceled", "tran_card_123", "refunded", null, null, null, null));
+
+        chamar(post(ADMIN + "/" + oportunidadeId + "/estorno"), tokenAdmin, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagamento.status").value("ESTORNADO"))
+                .andExpect(jsonPath("$.servicos[0].situacaoPagamento").value("ESTORNADO"));
+        assertThat(jdbc.queryForObject("select status from pagamento_anuncio where id = ?",
+                String.class, pagamentoId)).isEqualTo("ESTORNADO");
+        assertThat(jdbc.queryForObject("select situacao_pagamento from servico_contratado "
+                + "where id_pagamento_anuncio = ?", String.class, pagamentoId)).isEqualTo("ESTORNADO");
+        verify(clientePagarme, times(1)).consultarPedido(any(), eq("or_card_123"));
+        verify(clientePagarme, times(1)).estornarCobranca(any(), eq("ch_card_123"));
+    }
+
+    @Test
+    void naoEstornaPagamentoPendentePeloAdministrativo() throws Exception {
+        var empresa = criarEmpresa("Loja Delta");
+        var entidade = new PagamentoAnuncioPixEntity(UUID.randomUUID(), empresa.id, idAplicacaoApp,
+                "h".repeat(64), "DEV", 500, 500, 700, "re_plataforma",
+                json.readTree(snapshotApenasPush("2027-03-01T10:00")), AGORA.plusSeconds(3600), AGORA);
+        var registro = persistenciaPix.registrar(entidade, AGORA);
+        UUID oportunidadeId = jdbc.queryForObject(
+                "select id from oportunidade_trabalho where id_usuario = ?", UUID.class, empresa.id);
+
+        chamar(post(ADMIN + "/" + oportunidadeId + "/estorno"), tokenAdmin, null)
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("select status from pagamento_anuncio_pix where id = ?",
+                String.class, registro.pagamento().getId())).isEqualTo("PROCESSANDO");
+        verify(clientePagarme, times(0)).estornarCobranca(any(), any());
     }
 
     @Test
@@ -611,6 +724,18 @@ class OportunidadeFluxoPostgresTest {
         var resposta = enviar(post("/api/v1/aplicacoes/" + slug + "/autenticacao/login"), null,
                 Map.of("login", login, "senha", SENHA)).andExpect(status().isOk());
         return corpo(resposta);
+    }
+
+    private static ContaVO contaPagarme() {
+        try {
+            StoneVO stone = new StoneVO(Ambiente.DEV, "acct_demo", "pk_test_demo",
+                    "re_12345678", "sk_test_demo");
+            var construtor = ContaVO.class.getDeclaredConstructor(StoneVO.class);
+            construtor.setAccessible(true);
+            return construtor.newInstance(stone);
+        } catch (ReflectiveOperationException erro) {
+            throw new AssertionError(erro);
+        }
     }
 
     private UUID permissaoPlataformaAdmin() {

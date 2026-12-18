@@ -89,6 +89,19 @@ data class Estado(
         usuario != null && perfil?.papeis?.contains(papel) == true
     } ?: true
 
+    internal val podeSelecionarPagamento: Boolean
+        get() = !carregando && pagamentoAnuncio?.status != "PAGO" &&
+            !(pagamentoAnuncio?.formaPagamento == FormaPagamentoAnuncio.CARTAO_CREDITO &&
+                pagamentoAnuncio.emAberto)
+
+    internal fun selecionarPagamento(forma: FormaPagamentoAnuncio): Estado {
+        if (!podeSelecionarPagamento || (forma == anuncio.formaPagamento && forma != FormaPagamentoAnuncio.PIX)) {
+            return this
+        }
+        return copy(anuncio = anuncio.copy(formaPagamento = forma, idempotenciaPagamento = null),
+            pagamentoAnuncio = null, erro = null, erroPerfil = null)
+    }
+
     internal fun protegerTelaFinanceira(): Estado {
         if (podeAcessar(tela)) return this
         if (usuario == null) return Estado(Tela.LOGIN, email = email)
@@ -350,8 +363,7 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         val alterado = rascunho.copy(idempotenciaPagamento = anterior.idempotenciaPagamento,
             etapaAtual = anterior.etapaAtual) != anterior
         val pagamento = estado.pagamentoAnuncio
-        val situacao = pagamento?.status
-        val pagamentoEmAberto = situacao in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
+        val pagamentoEmAberto = pagamento?.emAberto == true
         val mesmaFormaPagamento = pagamento?.formaPagamento == rascunho.formaPagamento
         estado = estado.copy(
             anuncio = rascunho.copy(idempotenciaPagamento = if (pagamentoEmAberto && mesmaFormaPagamento)
@@ -361,21 +373,21 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
         )
     }
 
+    private fun dadosPagamentoValidos(rascunho: RascunhoAnuncio) =
+        rascunho.podeContinuar(estado.perfil?.documentoPagador) &&
+            estado.perfil?.enderecoCobranca?.valido() == true
+
     fun pagarAnuncio(rascunho: RascunhoAnuncio) {
         if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
             || !estado.podeAcessar(Tela.ENCONTRAR_TRABALHADOR)
-            || !rascunho.podeContinuar(estado.perfil?.documentoPagador)
-            || estado.perfil?.enderecoCobranca?.valido() != true) return
-        if (estado.pagamentoAnuncio?.status == "PAGO") return
-        val pagamentoAtual = estado.pagamentoAnuncio
-        val pagamentoAbertoMesmaForma = pagamentoAtual != null &&
-            pagamentoAtual.formaPagamento == rascunho.formaPagamento &&
-            pagamentoAtual.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
-        val chaveExistente = if (pagamentoAtual?.formaPagamento == rascunho.formaPagamento)
-            estado.anuncio.idempotenciaPagamento ?: rascunho.idempotenciaPagamento else null
-        val idempotencia = if (pagamentoAbertoMesmaForma)
-            chaveExistente ?: estado.pagamentoAnuncio?.id ?: UUID.randomUUID().toString()
-        else UUID.randomUUID().toString()
+            || !dadosPagamentoValidos(rascunho)
+            || estado.pagamentoAnuncio?.status == "PAGO" || estado.pagamentoAnuncio?.emAberto == true) return
+        iniciarPagamentoAnuncio(rascunho)
+    }
+
+    private fun iniciarPagamentoAnuncio(rascunho: RascunhoAnuncio) {
+        // Uma chave por intenção de pagamento, inclusive se a sessão precisar repetir a requisição.
+        val idempotencia = UUID.randomUUID().toString()
         val preparado = rascunho.copy(idempotenciaPagamento = idempotencia)
         estado = estado.copy(anuncio = preparado, pagamentoAnuncio = null)
         executar(cadastral = true, operacaoPagamentoAnuncio = true) {
@@ -427,20 +439,15 @@ class AutenticacaoModel(private val sessao: SessaoApp, private val apiPerfil: Pe
     }
 
     fun alterarFormaPagamentoAnuncio(novaForma: FormaPagamentoAnuncio) {
-        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || estado.carregando
-            || estado.pagamentoAnuncio?.status == "PAGO") return
-        val pagamento = estado.pagamentoAnuncio
-        val pixAberto = pagamento?.formaPagamento == FormaPagamentoAnuncio.PIX &&
-            pagamento.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")
-        if (pixAberto && novaForma == FormaPagamentoAnuncio.CARTAO_CREDITO) {
-            atualizar(estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
-                idempotenciaPagamento = null),
-                erro = null, erroPerfil = null))
-            return
+        if (estado.tela != Tela.ENCONTRAR_TRABALHADOR || !estado.podeAcessar(estado.tela)) return
+        val selecionado = estado.selecionarPagamento(novaForma)
+        if (selecionado === estado) return
+        if (novaForma == FormaPagamentoAnuncio.PIX && dadosPagamentoValidos(selecionado.anuncio)) {
+            estado = selecionado
+            iniciarPagamentoAnuncio(selecionado.anuncio)
+        } else {
+            atualizar(selecionado)
         }
-        if (pagamento?.status in setOf("PROCESSANDO", "PENDENTE", "INDETERMINADO")) return
-        atualizar(estado.copy(anuncio = estado.anuncio.copy(formaPagamento = novaForma,
-            idempotenciaPagamento = null), pagamentoAnuncio = null, erro = null, erroPerfil = null))
     }
 
     fun carregarQrCodePix(idPagamento: String, aoCarregar: (ByteArray?) -> Unit) {

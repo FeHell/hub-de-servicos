@@ -93,6 +93,49 @@ class ClientePedidosPagarmePixTest {
     }
 
     @Test
+    void consultaPedidoDeCartaoDevolveIdDaCobranca() {
+        servidor.expect(requestTo(ORIGEM + "/orders/or_12345678"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":"or_12345678","status":"paid","charges":[{"id":"ch_12345678","status":"paid",
+                        "last_transaction":{"id":"tran_12345678","status":"paid"}}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        var remoto = cliente.consultarPedido(conta(), "or_12345678");
+
+        assertThat(remoto.id()).isEqualTo("or_12345678");
+        assertThat(remoto.status()).isEqualTo("paid");
+        assertThat(remoto.idCobranca()).isEqualTo("ch_12345678");
+        servidor.verify();
+    }
+
+    @Test
+    void estornaCobrancaComDeleteEInterpretaCanceladaComReembolso() {
+        servidor.expect(requestTo(ORIGEM + "/charges/ch_12345678"))
+                .andExpect(method(HttpMethod.DELETE))
+                .andExpect(header("Authorization", "Basic " + java.util.Base64.getEncoder()
+                        .encodeToString("sk_test_demo:".getBytes(StandardCharsets.UTF_8))))
+                .andRespond(withSuccess("""
+                        {"id":"ch_12345678","status":"canceled","canceled_amount":2500,
+                        "last_transaction":{"id":"tran_12345678","status":"refunded"}}
+                        """, MediaType.APPLICATION_JSON));
+
+        var retorno = cliente.estornarCobranca(conta(), "ch_12345678");
+
+        assertThat(retorno.id()).isEqualTo("ch_12345678");
+        assertThat(retorno.status()).isEqualTo("canceled");
+        assertThat(retorno.statusTransacao()).isEqualTo("refunded");
+        servidor.verify();
+    }
+
+    @Test
+    void recusaEstornoDeCobrancaForaDoPadraoAntesDeChamarProvedor() {
+        assertThatThrownBy(() -> cliente.estornarCobranca(conta(), "../../pedidos"))
+                .isInstanceOf(ClientePedidosPagarme.FalhaPagarme.class)
+                .hasMessageContaining("inválido");
+    }
+
+    @Test
     void recusaIdentificadorDePedidoForaDoPadraoAntesDeChamarProvedor() {
         assertThatThrownBy(() -> cliente.consultarPedidoPix(conta(), "../../clientes"))
                 .isInstanceOf(ClientePedidosPagarme.FalhaPagarme.class)

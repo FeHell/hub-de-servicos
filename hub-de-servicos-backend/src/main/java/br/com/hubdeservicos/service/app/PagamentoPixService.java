@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -93,15 +94,6 @@ public class PagamentoPixService {
             validarMesmoConteudo(existente.get(), hash);
             return responderExistente(existente.get());
         }
-        var aberto = persistencia.localizarAberto(idUsuario, idAplicacao);
-        if (aberto.isPresent()) {
-            Resposta anterior = responderExistente(aberto.get());
-            if (encerrado(anterior.status())) return anterior;
-            return new Resposta(anterior.id(), anterior.status(), anterior.totalCentavos(), anterior.moeda(),
-                    anterior.qrCode(), anterior.qrCodeUrl(), anterior.expiraEm(),
-                    "Já existe uma cobrança PIX em andamento. Pague o QR Code atual ou aguarde a expiração.",
-                    anterior.atualizadoEm());
-        }
 
         var conta = autenticacaoPagarme.selecionarConta();
         validarAmbienteAtual(conta);
@@ -139,16 +131,13 @@ public class PagamentoPixService {
         }
         PagamentoAnuncioPixEntity persistido = registro.pagamento();
         if (!registro.criado()) {
-            boolean mesmaChave = persistido.getIdempotencia().equals(pedido.idempotencia());
-            if (mesmaChave) validarMesmoConteudo(persistido, hash);
-            Resposta anterior = responderExistente(persistido);
-            if (mesmaChave) return anterior;
-            return new Resposta(anterior.id(), anterior.status(), anterior.totalCentavos(), anterior.moeda(),
-                    anterior.qrCode(), anterior.qrCodeUrl(), anterior.expiraEm(),
-                    "Outra cobrança PIX já foi iniciada. Nenhuma cobrança adicional foi criada.",
-                    anterior.atualizadoEm());
+            validarMesmoConteudo(persistido, hash);
+            return responderExistente(persistido);
         }
 
+        if (registro.idPixAnterior() != null) {
+            cancelarEmSegundoPlano(idUsuario, idAplicacao, registro.idPixAnterior());
+        }
         LOG.info("Cobrança PIX preparada. referencia={} usuario={} ambiente={} recebedorPlataforma={} valorCentavos={}",
                 pedido.idempotencia(), idUsuario, conta.getAmbiente(), recebedor, total);
         return criarNoProvedor(conta, persistido, usuario, documentoPagador, enderecoCobranca);
@@ -194,11 +183,19 @@ public class PagamentoPixService {
         return cancelar(idUsuario, identidade.getIdAplicacao(), id);
     }
 
-    public void cancelarPixAbertoEmSegundoPlano(UUID idUsuario, UUID idAplicacao) {
-        var pixAberto = persistencia.localizarAberto(idUsuario, idAplicacao);
-        if (pixAberto.isEmpty()) return;
-        UUID idPagamento = pixAberto.get().getId();
-        CompletableFuture.runAsync(() -> {
+    public void cancelarPixAbertoEmSegundoPlano(UUID idUsuario, UUID idAplicacao, String ambiente) {
+        try {
+            persistencia.localizarAberto(idUsuario, idAplicacao, ambiente)
+                    .filter(pix -> !pix.expirado(relogio.instant()))
+                    .ifPresent(pix -> cancelarEmSegundoPlano(idUsuario, idAplicacao, pix.getId()));
+        } catch (RuntimeException erro) {
+            LOG.warn("Falha ao localizar PIX anterior ao cartão. O PIX ficará sujeito à expiração. ambiente={} causa={}",
+                    ambiente, erro.getClass().getSimpleName());
+        }
+    }
+
+    private void cancelarEmSegundoPlano(UUID idUsuario, UUID idAplicacao, UUID idPagamento) {
+        Runnable cancelamento = () -> {
             try {
                 Resposta resultado = cancelar(idUsuario, idAplicacao, idPagamento);
                 if (!encerrado(resultado.status())) {
@@ -212,7 +209,13 @@ public class PagamentoPixService {
                 LOG.warn("Falha no cancelamento automático do PIX; a cobrança seguirá para expiração na Pagar.me. pagamento={} causa={}",
                         idPagamento, erro.getClass().getSimpleName());
             }
-        });
+        };
+        try {
+            CompletableFuture.runAsync(cancelamento);
+        } catch (RejectedExecutionException erro) {
+            LOG.warn("Cancelamento automático não agendado. PIX sujeito à expiração na Pagar.me. pagamento={}",
+                    idPagamento);
+        }
     }
 
     private Resposta cancelar(UUID idUsuario, UUID idAplicacao, UUID id) {
@@ -241,7 +244,7 @@ public class PagamentoPixService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A cobrança PIX ainda não está pronta para cancelamento. Consulte novamente em instantes.");
             }
-            LOG.info("Solicitado cancelamento de cobrança PIX para troca de método. id={} ambiente={} cobranca={}",
+            LOG.info("Solicitado cancelamento de cobrança PIX. id={} ambiente={} cobranca={}",
                     pagamento.getId(), pagamento.getAmbiente(), resumo(pagamento.getIdCobrancaPagarme()));
             var cobranca = clientePagarme.cancelarCobrancaPix(conta, pagamento.getIdCobrancaPagarme());
             if (cobranca == null || "PENDENTE".equals(statusLocal(cobranca, relogio.instant()))
@@ -267,7 +270,7 @@ public class PagamentoPixService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A Pagar.me ainda não confirmou o cancelamento; a cobrança permanecerá aberta até pagamento ou expiração automática.");
         } catch (ClientePedidosPagarme.FalhaPagarme erro) {
-            LOG.error("Falha ao cancelar ou confirmar cobrança PIX para troca de método. id={} ambiente={} cobranca={} operacao={} http={} codigo={} diagnostico={}",
+            LOG.error("Falha ao cancelar ou confirmar cobrança PIX. id={} ambiente={} cobranca={} operacao={} http={} codigo={} diagnostico={}",
                     pagamento.getId(), pagamento.getAmbiente(), resumo(pagamento.getIdCobrancaPagarme()),
                     erro.getOperacao(), erro.getStatusHttp(), erro.getCodigo(), erro.getDiagnosticoSeguro(), erro);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -387,7 +390,7 @@ public class PagamentoPixService {
             if (passouPrazoIdempotencia(pagamento)) {
                 var atualizado = persistencia.atualizarSituacao(pagamento.getId(), "INDETERMINADO",
                         null, null, null, null, null, null, null, null, null,
-                        "Não foi possível confirmar a geração do PIX. Aguarde a expiração desta cobrança antes de gerar outra.",
+                        "Não foi possível confirmar a geração do PIX. Consulte o pagamento ou selecione PIX para gerar outro código.",
                         null, agora);
                 return resposta(atualizado);
             }

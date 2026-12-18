@@ -79,6 +79,7 @@ export const rotulosEnum = {
     MISTA: 'Mista',
   },
   situacaoPagamentoServico: {
+    PENDENTE: 'Pendente',
     PAGO: 'Pago',
     ESTORNADO: 'Estornado',
   },

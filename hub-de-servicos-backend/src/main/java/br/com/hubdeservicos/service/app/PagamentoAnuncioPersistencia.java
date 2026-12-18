@@ -58,6 +58,8 @@ public class PagamentoAnuncioPersistencia {
         pagamento.atualizarResultado(status, idPedido, statusPedido, mensagem, agora);
         if ("PAGO".equals(status)) {
             contratacoes.confirmarCartao(pagamento, agora);
+        } else if ("ESTORNADO".equals(status)) {
+            contratacoes.estornarCartao(pagamento, agora);
         }
         return pagamento;
     }

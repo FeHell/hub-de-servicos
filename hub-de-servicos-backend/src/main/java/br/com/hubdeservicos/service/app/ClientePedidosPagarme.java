@@ -202,6 +202,25 @@ public class ClientePedidosPagarme {
                 + UriUtils.encodePathSegment(idPedido, StandardCharsets.UTF_8), null, null));
     }
 
+    /**
+     * Estorna a cobrança no provedor (Pagar.me Core v5 "Cancelar cobrança").
+     * Sem informar {@code amount}, o provedor considera o valor total da cobrança;
+     * a resposta traz {@code status: "canceled"} e a transação em
+     * {@code refunded} (cartão) ou {@code pending_refund}.
+     */
+    public CobrancaPixRemota estornarCobranca(ContaVO conta, String idCobranca) {
+        if (idCobranca == null || !idCobranca.matches("ch_[A-Za-z0-9_-]{8,74}")) {
+            throw new FalhaPagarme(422, "Identificador da cobrança inválido para estorno.");
+        }
+        String resposta = requisitar(conta, HttpMethod.DELETE, "/charges/"
+                + UriUtils.encodePathSegment(idCobranca, StandardCharsets.UTF_8), null, null);
+        var cobranca = tentarInterpretarCobrancaPix(resposta);
+        if (cobranca == null) {
+            throw new FalhaPagarme(502, "Pagar.me não retornou o estado da cobrança após o estorno.");
+        }
+        return cobranca;
+    }
+
     public CobrancaPixRemota cancelarCobrancaPix(ContaVO conta, String idCobranca) {
         if (idCobranca == null || !idCobranca.matches("ch_[A-Za-z0-9_-]{8,74}")) {
             throw new FalhaPagarme(422, "Identificador da cobrança PIX inválido.");
@@ -503,7 +522,12 @@ public class ClientePedidosPagarme {
             if (!id.matches("or_[A-Za-z0-9_-]{8,74}") || status.isBlank()) {
                 throw new FalhaPagarme(502, "Pagar.me não retornou o status do pedido.");
             }
-            return new PedidoRemoto(id, status, detalheProvedor(resposta, true).texto());
+            String idCobranca = "";
+            JsonNode cobrancas = resposta.path("charges");
+            if (cobrancas.isArray() && !cobrancas.isEmpty()) {
+                idCobranca = texto(cobrancas.get(0), "id");
+            }
+            return new PedidoRemoto(id, status, idCobranca, detalheProvedor(resposta, true).texto());
         } catch (FalhaPagarme erro) {
             throw erro;
         } catch (Exception erro) {
@@ -745,7 +769,7 @@ public class ClientePedidosPagarme {
         }
     }
 
-    public record PedidoRemoto(String id, String status, String diagnostico) {
+    public record PedidoRemoto(String id, String status, String idCobranca, String diagnostico) {
     }
 
     public record PedidoPixRemoto(String id, String codigo, String status, String idCobranca,

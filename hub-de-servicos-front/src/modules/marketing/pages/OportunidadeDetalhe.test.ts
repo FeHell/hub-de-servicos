@@ -103,10 +103,14 @@ const detalheBase: DadosOportunidade = {
   },
 }
 
-async function montar(consultar = vi.fn().mockResolvedValue(detalheBase)) {
+async function montar(
+  consultar = vi.fn().mockResolvedValue(detalheBase),
+  estornar = vi.fn().mockResolvedValue(detalheBase),
+) {
   vi.mocked(useOportunidadesApi).mockReturnValue({
     pesquisar: vi.fn(),
     consultar,
+    estornar,
   } as unknown as ReturnType<typeof useOportunidadesApi>)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -129,9 +133,14 @@ async function montar(consultar = vi.fn().mockResolvedValue(detalheBase)) {
     query: { empresa: 'Alpha', pagina: '1' },
   })
   await router.isReady()
-  const tela = mount(OportunidadeDetalhe, { global: { plugins: [router] } })
+  const tela = mount(OportunidadeDetalhe, {
+    global: {
+      plugins: [router],
+      stubs: { DialogoBase: { template: '<section role="dialog"><slot /></section>' } },
+    },
+  })
   await flushPromises()
-  return { tela, router, consultar }
+  return { tela, router, consultar, estornar }
 }
 
 describe('detalhe administrativo da oportunidade de trabalho', () => {
@@ -224,6 +233,89 @@ describe('detalhe administrativo da oportunidade de trabalho', () => {
     expect(recolhivel.find('summary').text()).toContain('QR Code e código copia e cola do PIX')
     expect((recolhivel.element as HTMLDetailsElement).open).toBe(false)
     expect(recolhivel.text()).toContain('000201pix-copia-e-cola')
+  })
+
+  it('estorna o pagamento PAGO após confirmação e atualiza o detalhe', async () => {
+    const detalheEstornado: DadosOportunidade = {
+      ...detalheBase,
+      servicos: detalheBase.servicos.map((servico) => ({
+        ...servico,
+        situacaoPagamento: 'ESTORNADO' as const,
+      })),
+      pagamento: { ...detalheBase.pagamento, status: 'ESTORNADO', mensagem: 'Estornado.' },
+    }
+    const estornar = vi.fn().mockResolvedValue(detalheEstornado)
+    const { tela } = await montar(vi.fn().mockResolvedValue(detalheBase), estornar)
+
+    const botaoEstornar = tela
+      .findAll('button')
+      .find((botao) => botao.text().includes('Estornar pagamento'))
+    expect(botaoEstornar).toBeDefined()
+    await botaoEstornar?.trigger('click')
+    await flushPromises()
+    expect(
+      tela
+        .get('[role="dialog"]')
+        .text()
+        .replace(/\u00a0/g, ' '),
+    ).toContain('R$ 12,00')
+    expect(tela.get('[role="dialog"]').text()).toContain('não pode ser desfeita')
+
+    await tela
+      .findAll('button')
+      .find((botao) => botao.text().includes('Confirmar estorno'))
+      ?.trigger('click')
+    await flushPromises()
+
+    expect(estornar).toHaveBeenCalledWith(detalheBase.id)
+    expect(tela.find('[role="dialog"]').exists()).toBe(false)
+    expect(
+      tela.findAll('button').some((botao) => botao.text().includes('Estornar pagamento')),
+    ).toBe(false)
+    expect(tela.text()).toContain('Estornado')
+  })
+
+  it('mantém o diálogo aberto com erro quando o estorno falha', async () => {
+    const estornar = vi
+      .fn()
+      .mockRejectedValue(new ErroApi('Não foi possível estornar o pagamento no provedor.', 502))
+    const { tela } = await montar(vi.fn().mockResolvedValue(detalheBase), estornar)
+
+    await tela
+      .findAll('button')
+      .find((botao) => botao.text().includes('Estornar pagamento'))
+      ?.trigger('click')
+    await flushPromises()
+    await tela
+      .findAll('button')
+      .find((botao) => botao.text().includes('Confirmar estorno'))
+      ?.trigger('click')
+    await flushPromises()
+
+    expect(estornar).toHaveBeenCalledWith(detalheBase.id)
+    expect(tela.get('[role="alert"]').text()).toBe(
+      'Não foi possível estornar o pagamento no provedor.',
+    )
+    expect(tela.find('[role="dialog"]').exists()).toBe(true)
+  })
+
+  it('não oferece estorno quando o pagamento não está PAGO', async () => {
+    const detalhePendente: DadosOportunidade = {
+      ...detalheBase,
+      servicos: detalheBase.servicos.map((servico) => ({
+        ...servico,
+        situacaoPagamento: 'PENDENTE' as const,
+      })),
+      pagamento: { ...detalheBase.pagamento, status: 'PENDENTE' },
+    }
+    const estornar = vi.fn().mockResolvedValue(detalhePendente)
+    const { tela } = await montar(vi.fn().mockResolvedValue(detalhePendente), estornar)
+
+    expect(
+      tela.findAll('button').some((botao) => botao.text().includes('Estornar pagamento')),
+    ).toBe(false)
+    expect(tela.text()).toContain('Pendente')
+    expect(estornar).not.toHaveBeenCalled()
   })
 
   it('mostra erro recuperável quando o detalhe não é carregado', async () => {

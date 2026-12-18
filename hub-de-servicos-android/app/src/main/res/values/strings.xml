@@ -136,12 +136,12 @@
     <string name="pix_documento_cadastro_pendente">Cadastre um CPF ou CNPJ válido em Meu Cadastro para gerar um PIX.</string>
     <string name="pix_documento_editar_cadastro">Cadastrar CPF/CNPJ</string>
     <string name="pix_documento_invalido">Informe um CPF ou CNPJ válido.</string>
-    <string name="pix_expiracao_automatica_cartao">O PIX anterior continua pendente. Você pode seguir com o cartão; se não for pago, a Pagar.me fará a expiração automática.</string>
     <string name="pix_qr_aguardando">O PIX está sendo preparado. O QR Code aparecerá assim que o provedor disponibilizar os dados.</string>
     <string name="pix_qr_imagem_indisponivel">Não foi possível carregar a imagem do QR Code. Consulte o pagamento para atualizar.</string>
     <string name="pix_gerar">Gerar QR Code PIX</string>
+    <string name="pix_gerando">Gerando PIX…</string>
     <string name="pix_qr_descricao">QR Code para pagar a divulgação</string>
-    <string name="pix_qr_instrucao">Escaneie o QR Code no app do seu banco ou copie o código abaixo.</string>
+    <string name="pix_qr_instrucao">Escaneie o QR Code ou copie o código abaixo. Toque em PIX para gerar outro. Pague apenas o mais recente.</string>
     <string name="pix_codigo_rotulo">Código PIX copia e cola</string>
     <string name="pix_codigo_descricao">Código PIX copia e cola, toque e segure para selecionar</string>
     <string name="pix_codigo_copiar">Copiar código PIX</string>

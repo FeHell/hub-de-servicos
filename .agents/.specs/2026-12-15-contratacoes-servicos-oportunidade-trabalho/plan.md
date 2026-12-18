@@ -1,5 +1,13 @@
 # Plano: contratações de serviços e oportunidade de trabalho
 
+## Alternância entre PIX e cartão
+
+1. Separar a seleção de PIX da consulta no Android, descartando o estado da tentativa anterior e ignorando sua imagem atrasada.
+2. Na criação, distinguir repetição pela mesma chave de uma nova intenção. Identificar o PIX anterior sob bloqueio do usuário e solicitar o cancelamento pelo ID depois de registrar a nova tentativa.
+3. Verificar a alternância, a renovação do QR e a idempotência sem cobrar usuários.
+
+## Implementação inicial
+
 1. Confirmar no código atual do cartão e do PIX os pontos de validação, hash, snapshot e mudança para `PAGO` que serão compartilhados com jornadas e persistência.
 2. Criar DTOs de jornada e reutilizar um único validador de jornada no backend (`America/Sao_Paulo`, relógio injetado), aplicado aos pedidos de cartão e PIX.
 3. Incluir `jornadas` no hash canônico e no snapshot `dados_anuncio` dos dois fluxos de pagamento, rejeitando idempotência com conteúdo diferente.

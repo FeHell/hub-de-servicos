@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BotaoBase from '@/components/ui/BotaoBase.vue'
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina.vue'
+import DialogoBase from '@/components/ui/DialogoBase.vue'
 import { ErroApi } from '@/services/clienteHttp'
 import { traduzirEnum } from '@/shared/traducoes/enums'
 import type { OportunidadeDetalhe } from '../contratosOportunidades'
@@ -22,6 +23,9 @@ const api = useOportunidadesApi()
 const oportunidade = ref<OportunidadeDetalhe>()
 const carregando = ref(true)
 const erro = ref('')
+const dialogoEstornoAberto = ref(false)
+const estornando = ref(false)
+const erroEstorno = ref('')
 
 function idDaRota() {
   return typeof rota.params.id === 'string' ? rota.params.id : ''
@@ -36,6 +40,8 @@ async function carregar() {
   }
   carregando.value = true
   erro.value = ''
+  dialogoEstornoAberto.value = false
+  erroEstorno.value = ''
   try {
     const resposta = await api.consultar(id)
     if (resposta.id !== idDaRota()) return
@@ -55,6 +61,31 @@ onMounted(carregar)
 
 function voltar() {
   void router.push({ name: 'marketing-oportunidades', query: rota.query })
+}
+
+function abrirEstorno() {
+  erroEstorno.value = ''
+  dialogoEstornoAberto.value = true
+}
+
+function fecharEstorno() {
+  if (estornando.value) return
+  dialogoEstornoAberto.value = false
+}
+
+async function confirmarEstorno() {
+  if (estornando.value || !oportunidade.value) return
+  estornando.value = true
+  erroEstorno.value = ''
+  try {
+    oportunidade.value = await api.estornar(oportunidade.value.id)
+    dialogoEstornoAberto.value = false
+  } catch (falha) {
+    erroEstorno.value =
+      falha instanceof ErroApi ? falha.message : 'Não foi possível estornar o pagamento.'
+  } finally {
+    estornando.value = false
+  }
 }
 </script>
 
@@ -314,6 +345,12 @@ function voltar() {
         </div>
       </dl>
 
+      <div v-if="oportunidade.pagamento.status === 'PAGO'" class="pagamento__acoes">
+        <BotaoBase variante="perigo" aria-haspopup="dialog" @click="abrirEstorno">
+          Estornar pagamento
+        </BotaoBase>
+      </div>
+
       <template v-if="oportunidade.pagamento.cartao">
         <h3>Dados do cartão</h3>
         <dl class="dados">
@@ -408,6 +445,30 @@ function voltar() {
         </details>
       </template>
     </section>
+
+    <DialogoBase
+      v-if="dialogoEstornoAberto"
+      titulo="Estornar pagamento"
+      :ocupado="estornando"
+      @fechar="fecharEstorno"
+    >
+      <p class="estorno__texto">
+        O pagamento de
+        <strong>{{ formatarMoeda(oportunidade.pagamento.valorCentavos) }}</strong> via
+        {{ traduzirEnum('formaPagamento', oportunidade.pagamento.forma) }} será estornado no
+        provedor e esta oportunidade e seus serviços serão marcados como estornados. Esta ação não
+        pode ser desfeita.
+      </p>
+      <p v-if="erroEstorno" class="estorno__erro" role="alert">{{ erroEstorno }}</p>
+      <div class="estorno__acoes">
+        <BotaoBase variante="discreto" autofocus :desabilitado="estornando" @click="fecharEstorno">
+          Cancelar
+        </BotaoBase>
+        <BotaoBase variante="perigo" :carregando="estornando" @click="confirmarEstorno">
+          {{ estornando ? 'Estornando…' : 'Confirmar estorno' }}
+        </BotaoBase>
+      </div>
+    </DialogoBase>
   </div>
 </template>
 
@@ -518,6 +579,26 @@ thead th {
   background: var(--cor-fundo);
   white-space: pre-wrap;
   word-break: break-all;
+}
+.pagamento__acoes {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--espaco-6);
+}
+.estorno__texto {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.estorno__erro {
+  color: var(--cor-erro);
+  margin-top: var(--espaco-4);
+}
+.estorno__acoes {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-6);
 }
 .somente-leitor {
   position: absolute;

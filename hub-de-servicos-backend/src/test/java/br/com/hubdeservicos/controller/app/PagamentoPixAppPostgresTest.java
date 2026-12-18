@@ -150,6 +150,11 @@ class PagamentoPixAppPostgresTest {
         var criado = enviar(post(PIX), conta, pedido(idempotencia))
                 .andExpect(status().isOk()).andReturn();
         String id = json.readTree(criado.getResponse().getContentAsByteArray()).path("id").asText();
+        when(clientePagarme.consultarPedidoPix(any(), eq(idPedido)))
+                .thenReturn(new ClientePedidosPagarme.PedidoPixRemoto(idPedido,
+                        "hub-pix-" + id, "pending", "ch_12345678", "pending",
+                        "tran_12345678", "waiting_payment", null, "000201", "https://pix",
+                        AGORA.plusSeconds(3600), ""));
 
         enviar(post(PIX), conta, pedido(idempotencia))
                 .andExpect(status().isOk());
